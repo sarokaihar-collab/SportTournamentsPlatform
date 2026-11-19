@@ -1,4 +1,3 @@
-
 services:
   postgres:
     image: postgres:18-alpine
@@ -39,6 +38,32 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+      
+  mongodb:
+    image: mongo:8.0.38
+    container_name: sports-tournament-mongodb
+    restart: unless-stopped
+
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_ROOT_USERNAME:?Add MONGODB_ROOT_USERNAME to .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_ROOT_PASSWORD:?Add MONGODB_ROOT_PASSWORD to .env}
+
+    ports:
+      - "127.0.0.1:27017:27017"
+
+    volumes:
+      - mongodb_data:/data/db
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --username \"$${MONGO_INITDB_ROOT_USERNAME}\" --password \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --eval \"db.adminCommand({ ping: 1 }).ok\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s    
 
   rabbitmq:
     image: rabbitmq:4-management-alpine
@@ -90,3 +115,4 @@ volumes:
   postgres_data:
   redis_data:
   rabbitmq_data:
+  mongodb_data:
