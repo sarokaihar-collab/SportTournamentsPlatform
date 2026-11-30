@@ -9,6 +9,7 @@ using SportTournaments.ChatService.Persistence.Repositories;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -60,10 +61,6 @@ await indexInitializer.InitializeAsync();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-
-    var mongoDatabase = app.Services.GetRequiredService<IMongoDatabase>();
-    var result = await mongoDatabase.RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1));
-    Console.WriteLine($"MongoDB ping successful: {result}");
 
     app.MapControllers();
     app.MapHub<ChatHub>("/hubs/chat");

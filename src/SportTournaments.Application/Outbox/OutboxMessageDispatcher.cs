@@ -5,8 +5,7 @@ using System.Text.Json;
 
 namespace SportTournaments.Application.Common.Outbox;
 
-public sealed class OutboxMessageDispatcher(TournamentCacheInvalidationHandler cacheInvalidationHandler,
-    IIntegrationEventPublisher integrationEventPublisher) : IOutboxMessageDispatcher
+public sealed class OutboxMessageDispatcher(TournamentCacheInvalidationHandler cacheInvalidationHandler, IIntegrationEventPublisher integrationEventPublisher) : IOutboxMessageDispatcher
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
@@ -48,7 +47,6 @@ public sealed class OutboxMessageDispatcher(TournamentCacheInvalidationHandler c
 
     private static T DeserializeRequired<T>(string payload) where T : class
     {
-        return JsonSerializer.Deserialize<T>(payload, SerializerOptions)
-            ?? throw new InvalidOperationException("Outbox message payload deserialized to null.");
+        return JsonSerializer.Deserialize<T>(payload, SerializerOptions) ?? throw new InvalidOperationException("Outbox message payload deserialized to null.");
     }
 }

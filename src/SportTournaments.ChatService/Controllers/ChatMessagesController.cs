@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using MongoDB.Bson;
 using SportTournaments.ChatService.Contracts;
 using SportTournaments.ChatService.Persistence.Repositories;
 
@@ -6,14 +7,18 @@ namespace SportTournaments.ChatService.Controllers;
 
 [ApiController]
 [Route("api/tournaments/{tournamentId:guid}/messages")]
-public sealed class ChatMessagesController(ChatMessageRepository messageRepository)
-    : ControllerBase
+public sealed class ChatMessagesController(ChatMessageRepository messageRepository) : ControllerBase
 {
     private const int DefaultPageSize = 50;
     private const int MaxPageSize = 100;
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ChatMessageDto>>> GetLatest(Guid tournamentId, [FromQuery] int limit = DefaultPageSize, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<ChatMessagesPageDto>> GetPage(
+        Guid tournamentId,
+        [FromQuery] int limit = DefaultPageSize,
+        [FromQuery] DateTimeOffset? beforeSentAtUtc = null,
+        [FromQuery] string? beforeId = null,
+        CancellationToken cancellationToken = default)
     {
         if (tournamentId == Guid.Empty)
         {
@@ -25,19 +30,46 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             return BadRequest($"Limit must be between 1 and {MaxPageSize}.");
         }
 
-        var messages = await messageRepository.GetLatestAsync(tournamentId, limit, cancellationToken);
+        var hasTimestamp = beforeSentAtUtc.HasValue;
+        var hasId = !string.IsNullOrWhiteSpace(beforeId);
 
-        var result = messages
+        if (hasTimestamp != hasId)
+        {
+            return BadRequest("Both cursor parameters must be provided together.");
+        }
+
+        ObjectId? cursorId = null;
+
+        if (hasId)
+        {
+            if (!ObjectId.TryParse(beforeId, out var parsedId))
+            {
+                return BadRequest("Cursor ID is invalid.");
+            }
+
+            cursorId = parsedId;
+        }
+
+        var messages = await messageRepository.GetPageAsync(tournamentId, limit, beforeSentAtUtc?.UtcDateTime, cursorId, cancellationToken);
+
+        var hasMore = messages.Count > limit;
+
+        var pageMessages = messages.Take(limit).ToArray();
+
+        ChatMessagesCursorDto? nextCursor = null;
+
+        if (hasMore && pageMessages.Length > 0)
+        {
+            var oldestMessage = pageMessages[^1];
+
+            nextCursor = new ChatMessagesCursorDto(oldestMessage.SentAtUtc, oldestMessage.Id.ToString());
+        }
+
+        var items = pageMessages
             .Reverse()
-            .Select(message => new ChatMessageDto(
-                message.Id.ToString(),
-                message.TournamentId,
-                message.SenderUserId,
-                message.SenderDisplayName,
-                message.Text,
-                message.SentAtUtc))
+            .Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc))
             .ToArray();
 
-        return Ok(result);
+        return Ok(new ChatMessagesPageDto(items, nextCursor));
     }
 }

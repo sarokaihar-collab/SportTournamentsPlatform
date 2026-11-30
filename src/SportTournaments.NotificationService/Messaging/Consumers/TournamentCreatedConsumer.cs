@@ -57,21 +57,17 @@ public sealed class TournamentCreatedConsumer(NotificationDbContext dbContext, I
             dbContext.Entry(notification).State = EntityState.Detached;
             dbContext.Entry(emailDelivery).State = EntityState.Detached;
 
-            logger.LogInformation("Notification and email delivery for event {EventId} " + "already exist. Duplicate delivery was ignored.",
-                message.EventId);
+            logger.LogInformation("Notification and email delivery for event {EventId} " + "already exist. Duplicate delivery was ignored.", message.EventId);
 
             return;
         }
 
-        logger.LogInformation(
-            "Notification {NotificationId} and email delivery " + "{EmailDeliveryId} saved for event {EventId}.",
-            notification.Id, emailDelivery.Id, message.EventId);
+        logger.LogInformation("Notification {NotificationId} and email delivery " + "{EmailDeliveryId} saved for event {EventId}.", notification.Id, emailDelivery.Id, message.EventId);
     }
 
     private static bool IsDuplicateEvent(DbUpdateException exception)
     {
-        if (exception.InnerException is not PostgresException postgresException
-            || postgresException.SqlState != PostgresErrorCodes.UniqueViolation)
+        if (exception.InnerException is not PostgresException postgresException || postgresException.SqlState != PostgresErrorCodes.UniqueViolation)
         {
             return false;
         }
