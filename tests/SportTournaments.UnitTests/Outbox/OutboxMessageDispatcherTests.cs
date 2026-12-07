@@ -1,8 +1,10 @@
-﻿using SportTournaments.Application.Common.Outbox;
+using SportTournaments.Application.Common.Outbox;
 using SportTournaments.Application.Tournaments;
 using SportTournaments.Contracts.Events.Tournaments;
 using SportTournaments.UnitTests.Common.Fakes;
 using System.Text.Json;
+
+namespace SportTournaments.UnitTests.Common.Outbox;
 
 public class OutboxMessageDispatcherTests
 {
@@ -11,7 +13,7 @@ public class OutboxMessageDispatcherTests
     private TournamentCacheInvalidationHandler CreateSut() => new(_cacheService);
 
     [Fact]
-    public async Task DispatchAsync_TournamentCreated_PublishesIntegrationEvent()
+    public async Task DispatchAsyncTournamentCreatedPublishesIntegrationEvent()
     {
         // Arrange
         var publisher = new FakeIntegrationEventPublisher();

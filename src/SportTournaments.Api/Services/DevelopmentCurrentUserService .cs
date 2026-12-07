@@ -1,5 +1,6 @@
-﻿using SportTournaments.Application.Common;
-using SportTournaments.Domain.Common;
+using SportTournaments.Application.Common;
+
+namespace SportTournaments.Application.Common;
 
 public sealed class DevelopmentCurrentUserService : ICurrentUserService
 {

@@ -1,4 +1,4 @@
-﻿namespace SportTournaments.NotificationService.Persistence.Entities;
+namespace SportTournaments.NotificationService.Persistence.Entities;
 
 public enum EmailDeliveryStatus
 {
@@ -9,9 +9,9 @@ public enum EmailDeliveryStatus
 
 public sealed class EmailDelivery
 {
-    private const int MaxEmailLength = 254;
-    private const int MaxSubjectLength = 200;
-    private const int MaxErrorLength = 2000;
+    private const int _maxEmailLength = 254;
+    private const int _maxSubjectLength = 200;
+    private const int _maxErrorLength = 2000;
 
     private EmailDelivery()
     {
@@ -48,30 +48,38 @@ public sealed class EmailDelivery
     public static EmailDelivery Create(Guid eventId, Guid recipientUserId, string recipientEmail, string subject, string body)
     {
         if (eventId == Guid.Empty)
+        {
             throw new ArgumentException("Event ID cannot be empty.", nameof(eventId));
+        }
 
         if (recipientUserId == Guid.Empty)
+        {
             throw new ArgumentException("Recipient user ID cannot be empty.", nameof(recipientUserId));
+        }
 
         if (string.IsNullOrWhiteSpace(recipientEmail))
+        {
             throw new ArgumentException("Recipient email cannot be empty.", nameof(recipientEmail));
+        }
 
         var normalizedEmail = recipientEmail.Trim();
 
-        if (normalizedEmail.Length > MaxEmailLength
+        if (normalizedEmail.Length > _maxEmailLength
             || !System.Net.Mail.MailAddress.TryCreate(normalizedEmail, out var address)
             || !string.Equals(address.Address, normalizedEmail, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("Recipient email is invalid.", nameof(recipientEmail));
         }
 
-        if (string.IsNullOrWhiteSpace(subject) || subject.Length > MaxSubjectLength)
+        if (string.IsNullOrWhiteSpace(subject) || subject.Length > _maxSubjectLength)
         {
             throw new ArgumentException("Subject is invalid.", nameof(subject));
         }
 
         if (string.IsNullOrWhiteSpace(body))
+        {
             throw new ArgumentException("Email body cannot be empty.", nameof(body));
+        }
 
         var now = DateTimeOffset.UtcNow;
 
@@ -101,17 +109,15 @@ public sealed class EmailDelivery
 
     public void MarkFailed(string error, DateTimeOffset nextAttemptAtUtc, int maxAttempts)
     {
-        if (maxAttempts < 1)
-            throw new ArgumentOutOfRangeException(nameof(maxAttempts));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
 
-        if (nextAttemptAtUtc <= DateTimeOffset.UtcNow)
-            throw new ArgumentOutOfRangeException(nameof(nextAttemptAtUtc));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(nextAttemptAtUtc, DateTimeOffset.UtcNow);
 
         AttemptCount++;
 
         var normalizedError = string.IsNullOrWhiteSpace(error) ? "Email delivery failed." : error.Trim();
 
-        LastError = normalizedError.Length <= MaxErrorLength ? normalizedError : normalizedError[..MaxErrorLength];
+        LastError = normalizedError.Length <= _maxErrorLength ? normalizedError : normalizedError[.._maxErrorLength];
 
         Status = AttemptCount >= maxAttempts ? EmailDeliveryStatus.DeadLetter : EmailDeliveryStatus.Pending;
 
@@ -121,13 +127,16 @@ public sealed class EmailDelivery
     public void AcquireLease(Guid lockToken, DateTimeOffset lockedUntilUtc)
     {
         if (Status != EmailDeliveryStatus.Pending)
+        {
             throw new InvalidOperationException("Only pending email deliveries can be locked.");
+        }
 
         if (lockToken == Guid.Empty)
+        {
             throw new ArgumentException("Lock token cannot be empty.", nameof(lockToken));
+        }
 
-        if (lockedUntilUtc <= DateTimeOffset.UtcNow)
-            throw new ArgumentOutOfRangeException(nameof(lockedUntilUtc));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockedUntilUtc, DateTimeOffset.UtcNow);
 
         LockToken = lockToken;
         LockedUntilUtc = lockedUntilUtc;

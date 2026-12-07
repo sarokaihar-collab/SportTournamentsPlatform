@@ -1,4 +1,4 @@
-﻿using SportTournaments.Application.Outbox.Messages;
+using SportTournaments.Application.Outbox.Messages;
 using SportTournaments.Application.Tournaments;
 using SportTournaments.UnitTests.Common.Fakes;
 
@@ -11,7 +11,7 @@ public sealed class TournamentCacheInvalidationHandlerTests
     private TournamentCacheInvalidationHandler CreateSut() => new(_cacheService);
 
     [Fact]
-    public async Task HandleAsync_WhenListInvalidationRequested_RemovesListKey()
+    public async Task HandleAsyncWhenListInvalidationRequestedRemovesListKey()
     {
         // Arrange
         var message = new TournamentListCacheInvalidationRequested();
@@ -25,7 +25,7 @@ public sealed class TournamentCacheInvalidationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenDetailsInvalidationRequested_RemovesDetailsKey()
+    public async Task HandleAsyncWhenDetailsInvalidationRequestedRemovesDetailsKey()
     {
         // Arrange
         var tournamentId = Guid.NewGuid();
@@ -41,7 +41,7 @@ public sealed class TournamentCacheInvalidationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenListRemovalFails_ThrowsException()
+    public async Task HandleAsyncWhenListRemovalFailsThrowsException()
     {
         // Arrange
         _cacheService.FailedRemovalKeys.Add(TournamentCacheKeys.List);
@@ -58,7 +58,7 @@ public sealed class TournamentCacheInvalidationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenDetailsRemovalFails_ThrowsException()
+    public async Task HandleAsyncWhenDetailsRemovalFailsThrowsException()
     {
         // Arrange
         var tournamentId = Guid.NewGuid();
@@ -79,7 +79,7 @@ public sealed class TournamentCacheInvalidationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenTournamentIdIsEmpty_ThrowsWithoutRemovingKey()
+    public async Task HandleAsyncWhenTournamentIdIsEmptyThrowsWithoutRemovingKey()
     {
         // Arrange
         var message = new TournamentDetailsCacheInvalidationRequested(Guid.Empty);

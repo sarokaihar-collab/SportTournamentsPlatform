@@ -1,22 +1,18 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportTournaments.Application.Common.Outbox;
 
 namespace SportTournaments.Infrastructure.Persistence.Outbox;
 
 public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMessageStore
 {
-    private const int MaxStoredErrorLength = 2000;
+    private const int _maxStoredErrorLength = 2000;
 
     public async Task<IReadOnlyList<ClaimedOutboxMessage>> ClaimBatchAsync(IReadOnlyCollection<string> messageTypes,
         int batchSize, TimeSpan lockDuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(messageTypes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
-
-        if (lockDuration <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(lockDuration));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
 
         if (messageTypes.Count == 0 || messageTypes.Any(string.IsNullOrWhiteSpace))
         {
@@ -47,7 +43,7 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
 
         if (messages.Count == 0)
         {
-            await transaction.CommitAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
             return Array.Empty<ClaimedOutboxMessage>();
         }
@@ -55,7 +51,7 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
         // Read the database clock instead of relying on the application
         // server's clock when calculating the lease expiration.
         var databaseNow = await dbContext.Database.SqlQuery<DateTimeOffset>( $"SELECT clock_timestamp() AS \"Value\"")
-            .SingleAsync(cancellationToken);
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
 
         var lockedUntilUtc = databaseNow.Add(lockDuration);
 
@@ -64,12 +60,12 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
             message.AcquireLease(Guid.NewGuid(), lockedUntilUtc);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var claimedMessages = messages.Select(message => new ClaimedOutboxMessage(message.Id, message.MessageType, message.Payload, message.AttemptCount,
                 message.LockToken ?? throw new InvalidOperationException("The claimed outbox message has no lock token."))).ToArray();
 
-        await transaction.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         // Prevent stale tracked entities from affecting later operations
         // if this DbContext is reused.
@@ -95,7 +91,7 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
               AND processed_at_utc IS NULL
               AND locked_until_utc > clock_timestamp();
             """,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
 
         if (updatedCount == 0)
         {
@@ -106,12 +102,9 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
     public async Task ScheduleRetryAsync(Guid messageId, Guid lockToken, TimeSpan retryDelay, string? lastError,
         CancellationToken cancellationToken = default)
     {
-        if (retryDelay <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(retryDelay));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retryDelay, TimeSpan.Zero);
 
-        var storedError = lastError is { Length: > MaxStoredErrorLength } ? lastError[..MaxStoredErrorLength] : lastError;
+        var storedError = lastError is { Length: > _maxStoredErrorLength } ? lastError[.._maxStoredErrorLength] : lastError;
 
         var updatedCount = await dbContext.Database
             .ExecuteSqlInterpolatedAsync($"""
@@ -125,7 +118,7 @@ public sealed class OutboxMessageStore(PlatformDbContext dbContext) : IOutboxMes
               AND processed_at_utc IS NULL
               AND locked_until_utc > clock_timestamp();
             """,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
 
         if (updatedCount == 0)
         {

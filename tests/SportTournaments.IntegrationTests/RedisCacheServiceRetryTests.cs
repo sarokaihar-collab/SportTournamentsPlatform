@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging.Abstractions;
 using SportTournaments.Infrastructure.Caching;
 using StackExchange.Redis;
@@ -8,7 +8,7 @@ namespace SportTournaments.IntegrationTests.Infrastructure;
 public sealed class RedisCacheServiceRetryTests
 {
     [Fact]
-    public async Task RemoveAsync_WhenFirstAttemptFails_RetriesAndSucceeds()
+    public async Task RemoveAsyncWhenFirstAttemptFailsRetriesAndSucceeds()
     {
         // Arrange
         var distributedCache = new FakeDistributedCache((attempt, _) => attempt == 1
@@ -25,7 +25,7 @@ public sealed class RedisCacheServiceRetryTests
     }
 
     [Fact]
-    public async Task RemoveAsync_WhenAllAttemptsFail_StopsAfterMaximumAttempts()
+    public async Task RemoveAsyncWhenAllAttemptsFailStopsAfterMaximumAttempts()
     {
         // Arrange
         var distributedCache = new FakeDistributedCache((_, _) => Task.FromException(new RedisException("Simulated persistent failure.")));
@@ -40,22 +40,21 @@ public sealed class RedisCacheServiceRetryTests
     }
 
     [Fact]
-    public async Task RemoveAsync_WhenCancellationOccursDuringRetry_StopsRetrying()
+    public async Task RemoveAsyncWhenCancellationOccursDuringRetryStopsRetrying()
     {
         // Arrange
         using var cancellationTokenSource = new CancellationTokenSource();
 
         var distributedCache = new FakeDistributedCache(
-            (attempt, _) =>
+            async (attempt, _) =>
             {
                 if (attempt == 1)
                 {
-                    cancellationTokenSource.Cancel();
+                    await cancellationTokenSource.CancelAsync().ConfigureAwait(false);
 
-                    return Task.FromException(new RedisException("Simulated temporary failure."));
+                    throw new RedisException(
+                        "Simulated temporary failure.");
                 }
-
-                return Task.CompletedTask;
             });
 
         var service = CreateService(distributedCache);

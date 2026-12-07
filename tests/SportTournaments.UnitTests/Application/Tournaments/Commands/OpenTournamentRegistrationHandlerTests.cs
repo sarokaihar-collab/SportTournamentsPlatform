@@ -1,4 +1,4 @@
-﻿using SportTournaments.Application.Common.Outbox;
+using SportTournaments.Application.Common.Outbox;
 using SportTournaments.Application.Outbox.Messages;
 using SportTournaments.Application.Repositories;
 using SportTournaments.Application.Tournaments;
@@ -13,7 +13,7 @@ namespace SportTournaments.UnitTests.Application.Tournaments.Commands;
 public sealed class OpenTournamentRegistrationHandlerTests
 {
     [Fact]
-    public async Task HandleAsync_WhenTournamentExists_OpensRegistrationAndSaves()
+    public async Task HandleAsyncWhenTournamentExistsOpensRegistrationAndSaves()
     {
         var tournament = CreateTournament();
         var repository = new FakeTournamentRepository
@@ -51,7 +51,7 @@ public sealed class OpenTournamentRegistrationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenTournamentDoesNotExist_ReturnsFalse()
+    public async Task HandleAsyncWhenTournamentDoesNotExistReturnsFalse()
     {
         var repository = new FakeTournamentRepository();
         var cacheService = new FakeCacheService();
@@ -67,7 +67,7 @@ public sealed class OpenTournamentRegistrationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenRegistrationIsAlreadyOpen_ThrowsDomainOperationNotAllowedException()
+    public async Task HandleAsyncWhenRegistrationIsAlreadyOpenThrowsDomainOperationNotAllowedException()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);
@@ -94,9 +94,9 @@ public sealed class OpenTournamentRegistrationHandlerTests
         return new Tournament(
             "Test Tournament",
             Guid.NewGuid(),
-            new DateTimeOffset(2026, 11, 6, 18, 0, 0, TimeSpan.Zero),
-            new DateOnly(2026, 11, 7),
-            new DateOnly(2026, 11, 8),
+            new DateTimeOffset(2027, 12, 26, 18, 0, 0, TimeSpan.Zero),
+            new DateOnly(2027, 12, 27),
+            new DateOnly(2027, 12, 28),
             8,
             11); ;
     }

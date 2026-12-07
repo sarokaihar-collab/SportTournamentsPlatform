@@ -1,10 +1,11 @@
-﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SportTournaments.Application.Common.Outbox;
 using SportTournaments.Application.Tournaments;
-using SportTournaments.Application.Tournaments.Commands;
+using SportTournaments.Application.Tournaments.Commands.CreateTournament;
+using SportTournaments.Application.Tournaments.Commands.OpenTournamentRegistration;
 using SportTournaments.Application.Tournaments.Interfaces;
 using SportTournaments.Application.Tournaments.Queries;
+using SportTournaments.Application.Tournaments.TournamentDetails;
 
 namespace SportTournaments.Application;
 

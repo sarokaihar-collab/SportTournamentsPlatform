@@ -1,4 +1,4 @@
-﻿using SportTournaments.Domain.Enums;
+using SportTournaments.Domain.Enums;
 using SportTournaments.Domain.Exceptions;
 using SportTournaments.Domain.Tournaments;
 
@@ -19,7 +19,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WithValidData_CreatesDraftTournament()
+    public void ConstructorWithValidDataCreatesDraftTournament()
     {
         var tournament = CreateTournament();
 
@@ -31,7 +31,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WhenPlayersOnFieldPerTeamIsZero_ThrowsDomainValidationException()
+    public void ConstructorWhenPlayersOnFieldPerTeamIsZeroThrowsDomainValidationException()
     {
         var exception = Assert.Throws<DomainValidationException>(() =>
             new Tournament(
@@ -48,7 +48,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WhenDeadlineIsOnStartDate_ThrowsArgumentException()
+    public void ConstructorWhenDeadlineIsOnStartDateThrowsArgumentException()
     {
         var startDate = new DateOnly(2026, 11, 7);
         var registrationDeadline = new DateTimeOffset(2026, 11, 7, 0, 0, 0, TimeSpan.Zero);
@@ -65,7 +65,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WhenDeadlineIsAfterStartDate_ThrowsArgumentException()
+    public void ConstructorWhenDeadlineIsAfterStartDateThrowsArgumentException()
     {
         var startDate = new DateOnly(2026, 11, 7);
         var registrationDeadline = new DateTimeOffset(2026, 11, 8, 10, 0, 0, TimeSpan.Zero);
@@ -82,7 +82,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WhenLocalDeadlineDateEqualsStartDateButUtcDateIsPreviousDay_DoesNotThrow()
+    public void ConstructorWhenLocalDeadlineDateEqualsStartDateButUtcDateIsPreviousDayDoesNotThrow()
     {
         var startDate = new DateOnly(2026, 11, 7);
 
@@ -104,7 +104,7 @@ public sealed class TournamentTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Constructor_WithEmptyName_ThrowsArgumentException(string name)
+    public void ConstructorWithEmptyNameThrowsArgumentException(string name)
     {
         Assert.Throws<DomainValidationException>(() =>
             new Tournament(
@@ -118,7 +118,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WithNameLongerThan100Characters_ThrowsException()
+    public void ConstructorWithNameLongerThan100CharactersThrowsException()
     {
         var name = new string('A', 101);
 
@@ -126,7 +126,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WithEmptyOrganizerId_ThrowsException()
+    public void ConstructorWithEmptyOrganizerIdThrowsException()
     {
         Assert.Throws<ArgumentException>(() =>
             new Tournament(
@@ -140,19 +140,19 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Constructor_WithStartDateAfterEndDate_ThrowsException()
+    public void ConstructorWithStartDateAfterEndDateThrowsException()
     {
         Assert.Throws<DomainValidationException>(() => CreateTournament(startDate: new DateOnly(2026, 11, 30), endDate: new DateOnly(2026, 11, 1)));
     }
 
     [Fact]
-    public void Constructor_WithLessThanThreeTeams_ThrowsException()
+    public void ConstructorWithLessThanThreeTeamsThrowsException()
     {
         Assert.Throws<DomainOperationNotAllowedException>(() => CreateTournament(maxTeams: 2));
     }
 
     [Fact]
-    public void OpenRegistration_WithFutureDeadline_ChangesStatus()
+    public void OpenRegistrationWithFutureDeadlineChangesStatus()
     {
         var now = DateTimeOffset.UtcNow;
         var tournament = CreateTournament(deadline: now.AddDays(1));
@@ -163,7 +163,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void OpenRegistration_WithExpiredDeadline_ThrowsException()
+    public void OpenRegistrationWithExpiredDeadlineThrowsException()
     {
         var now = DateTimeOffset.UtcNow;
         var tournament = CreateTournament(deadline: now);
@@ -174,7 +174,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void CloseRegistration_WhenRegistrationIsOpen_ChangesStatus()
+    public void CloseRegistrationWhenRegistrationIsOpenChangesStatus()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);
@@ -185,7 +185,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Start_WhenRegistrationIsNotClosed_ThrowsException()
+    public void StartWhenRegistrationIsNotClosedThrowsException()
     {
         var tournament = CreateTournament();
 
@@ -195,7 +195,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Complete_WhenTournamentIsInProgress_ChangesStatus()
+    public void CompleteWhenTournamentIsInProgressChangesStatus()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);
@@ -208,7 +208,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void Cancel_WhenTournamentIsInProgress_ThrowsException()
+    public void CancelWhenTournamentIsInProgressThrowsException()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);
@@ -221,7 +221,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void ChangeMaxTeams_WhenRegistrationIsOpen_UpdatesCapacity()
+    public void ChangeMaxTeamsWhenRegistrationIsOpenUpdatesCapacity()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);
@@ -232,7 +232,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void ChangeMaxTeams_BelowConfirmedCount_ThrowsException()
+    public void ChangeMaxTeamsBelowConfirmedCountThrowsException()
     {
         var tournament = CreateTournament();
         tournament.OpenRegistration(DateTimeOffset.UtcNow);

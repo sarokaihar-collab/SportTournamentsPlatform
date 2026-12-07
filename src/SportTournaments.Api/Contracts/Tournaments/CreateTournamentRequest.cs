@@ -1,6 +1,6 @@
-﻿namespace SportTournaments.Api.Contracts.Tournaments;
-
 using System.ComponentModel.DataAnnotations;
+
+namespace SportTournaments.Api.Contracts.Tournaments;
 
 public sealed record CreateTournamentRequest(
     [Required(ErrorMessage = "Name is required.")]

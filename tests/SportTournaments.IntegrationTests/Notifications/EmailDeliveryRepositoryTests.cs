@@ -1,4 +1,4 @@
-﻿using SportTournaments.NotificationService.Persistence.Entities;
+using SportTournaments.NotificationService.Persistence.Entities;
 using SportTournaments.NotificationService.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +8,7 @@ public sealed class EmailDeliveryRepositoryTests(NotificationPostgreSqlFixture f
     : IClassFixture<NotificationPostgreSqlFixture>
 {
     [Fact]
-    public async Task ClaimBatchAsync_ShouldClaimOnlyDuePendingDeliveries()
+    public async Task ClaimBatchAsyncShouldClaimOnlyDuePendingDeliveries()
     {
         // Arrange
         await fixture.ResetAsync();
@@ -77,14 +77,11 @@ public sealed class EmailDeliveryRepositoryTests(NotificationPostgreSqlFixture f
 
         await using (var verifyDbContext = fixture.CreateDbContext())
         {
-            var persistedFirst = await verifyDbContext.EmailDeliveries
-                .SingleAsync(x => x.Id == firstDelivery.Id);
+            var persistedFirst = await verifyDbContext.EmailDeliveries.SingleAsync(x => x.Id == firstDelivery.Id);
 
-            var persistedSecond = await verifyDbContext.EmailDeliveries
-                .SingleAsync(x => x.Id == secondDelivery.Id);
+            var persistedSecond = await verifyDbContext.EmailDeliveries.SingleAsync(x => x.Id == secondDelivery.Id);
 
-            var persistedFuture = await verifyDbContext.EmailDeliveries
-                .SingleAsync(x => x.Id == futureDelivery.Id);
+            var persistedFuture = await verifyDbContext.EmailDeliveries.SingleAsync(x => x.Id == futureDelivery.Id  );
 
             Assert.NotNull(persistedFirst.LockToken);
             Assert.NotNull(persistedFirst.LockedUntilUtc);

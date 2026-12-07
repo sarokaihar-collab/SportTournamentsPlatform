@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.SignalR.Client;
 
 const string hubUrl = "https://localhost:7060/hubs/chat";
 
@@ -8,8 +8,7 @@ using var shutdownCts = new CancellationTokenSource();
 
 Console.CancelKeyPress += (_, eventArgs) =>
 {
-    eventArgs.Cancel = true;
-    shutdownCts.Cancel();
+    eventArgs.Cancel = true;    
 };
 
 await using var connection = new HubConnectionBuilder()
@@ -47,7 +46,7 @@ connection.Reconnected += async connectionId =>
 
     try
     {
-        await connection.InvokeAsync("JoinTournament", tournamentId);
+        await connection.InvokeAsync("JoinTournament", tournamentId).ConfigureAwait(false);
 
         Console.WriteLine($"Successfully rejoined tournament: {tournamentId}");
     }
@@ -69,12 +68,12 @@ connection.Closed += async error =>
 
     Console.WriteLine("Starting manual reconnection...");
 
-    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token);
+    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token).ConfigureAwait(false);
 };
 
 try
 {
-    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token);
+    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token).ConfigureAwait(false);
 
     Console.WriteLine($"Joined tournament: {tournamentId}");
     Console.WriteLine("Enter message or /exit to quit.");
@@ -95,7 +94,7 @@ try
             continue;
         }
 
-        await connection.InvokeAsync("SendMessage", tournamentId, text);
+        await connection.InvokeAsync("SendMessage", tournamentId, text).ConfigureAwait(false);
     }
 }
 catch (Exception exception)
@@ -123,7 +122,7 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid to
             {
                 Console.WriteLine("Connecting to SignalR...");
 
-                await connection.StartAsync(cancellationToken);
+                await connection.StartAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (connection.State != HubConnectionState.Connected)
@@ -131,7 +130,7 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid to
                 throw new InvalidOperationException($"Unexpected connection state: {connection.State}");
             }
 
-            await connection.InvokeAsync("JoinTournament", tournamentId, cancellationToken);
+            await connection.InvokeAsync("JoinTournament", tournamentId, cancellationToken).ConfigureAwait(false);
 
             Console.WriteLine("Connected successfully.");
             Console.WriteLine($"Joined tournament: {tournamentId}");
@@ -154,7 +153,7 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid to
 
             try
             {
-                await Task.Delay(delay, cancellationToken);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

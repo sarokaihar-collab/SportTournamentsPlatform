@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using SportTournaments.Application.Common.Interfaces;
@@ -8,11 +8,11 @@ namespace SportTournaments.Infrastructure.Caching;
 
 public sealed class RedisCacheService(IDistributedCache distributedCache, ILogger<RedisCacheService> logger) : ICacheService
 {
-    private const int MaxRemoveAttempts = 3;
+    private const int _maxRemoveAttempts = 3;
 
-    private static readonly TimeSpan InitialRetryDelay =  TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan _initialRetryDelay =  TimeSpan.FromMilliseconds(100);
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default) where T : class
     {
@@ -20,7 +20,7 @@ public sealed class RedisCacheService(IDistributedCache distributedCache, ILogge
 
         try
         {
-            json = await distributedCache.GetStringAsync(key, cancellationToken);
+            json = await distributedCache.GetStringAsync(key, cancellationToken).ConfigureAwait(false);
         }
         catch (RedisException exception)
         {
@@ -35,7 +35,7 @@ public sealed class RedisCacheService(IDistributedCache distributedCache, ILogge
 
         try
         {
-            return JsonSerializer.Deserialize<T>(json, JsonOptions);
+            return JsonSerializer.Deserialize<T>(json, _jsonOptions);
         }
         catch (JsonException exception)
         {
@@ -49,7 +49,7 @@ public sealed class RedisCacheService(IDistributedCache distributedCache, ILogge
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var json = JsonSerializer.Serialize(value, JsonOptions);
+        var json = JsonSerializer.Serialize(value, _jsonOptions);
 
         var options = new DistributedCacheEntryOptions
         {
@@ -58,7 +58,7 @@ public sealed class RedisCacheService(IDistributedCache distributedCache, ILogge
 
         try
         {
-            await distributedCache.SetStringAsync(key, json, options, cancellationToken);
+            await distributedCache.SetStringAsync(key, json, options, cancellationToken).ConfigureAwait(false);
         }
         catch (RedisException exception)
         {
@@ -68,40 +68,40 @@ public sealed class RedisCacheService(IDistributedCache distributedCache, ILogge
 
     public async Task<bool> RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
-        for (var attempt = 1; attempt <= MaxRemoveAttempts; attempt++)
+        for (var attempt = 1; attempt <= _maxRemoveAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             try
             {
-                await distributedCache.RemoveAsync(key, cancellationToken);
+                await distributedCache.RemoveAsync(key, cancellationToken).ConfigureAwait(false);
 
                 return true;
             }
             catch (Exception exception) when (exception is RedisException or RedisTimeoutException)
             {
-                if (attempt == MaxRemoveAttempts)
+                if (attempt == _maxRemoveAttempts)
                 {
                     logger.LogError(
                         exception,
                         "Redis removal failed for cache key {CacheKey} after {MaxAttempts} attempts.",
                         key,
-                        MaxRemoveAttempts);
+                        _maxRemoveAttempts);
 
                     return false;
                 }
 
-                var delay = TimeSpan.FromMilliseconds(InitialRetryDelay.TotalMilliseconds * Math.Pow(2, attempt - 1));
+                var delay = TimeSpan.FromMilliseconds(_initialRetryDelay.TotalMilliseconds * Math.Pow(2, attempt - 1));
 
                 logger.LogWarning(
                     exception,
                     "Redis removal failed for cache key {CacheKey} on attempt {Attempt}/{MaxAttempts}. Retrying after {DelayMs} ms.",
                     key,
                     attempt,
-                    MaxRemoveAttempts,
+                    _maxRemoveAttempts,
                     delay.TotalMilliseconds);
 
-                await Task.Delay(delay, cancellationToken);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
         }
 

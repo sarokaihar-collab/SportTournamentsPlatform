@@ -55,7 +55,7 @@ builder.Services.AddSignalR();
 var app = builder.Build();
 
 var indexInitializer = app.Services.GetRequiredService<ChatMessageIndexInitializer>();
-await indexInitializer.InitializeAsync();
+await indexInitializer.InitializeAsync().ConfigureAwait(false);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -70,4 +70,4 @@ app.UseHttpsRedirection();
 
 app.UseAuthorization();
 
-app.Run();
+await app.RunAsync().ConfigureAwait(false);

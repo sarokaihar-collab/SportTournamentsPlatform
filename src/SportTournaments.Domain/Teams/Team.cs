@@ -1,10 +1,10 @@
-﻿using SportTournaments.Domain.Exceptions;
+using SportTournaments.Domain.Exceptions;
 
 namespace SportTournaments.Domain.Teams;
 
 public sealed class Team
 {
-    private const int MaxNameLength = 100;
+    private const int _maxNameLength = 100;
 
     // Конструктор для EF Core
     private Team()
@@ -33,9 +33,9 @@ public sealed class Team
 
         var normalizedName = name.Trim();
 
-        if (normalizedName.Length > MaxNameLength)
+        if (normalizedName.Length > _maxNameLength)
         {
-            throw new DomainValidationException($"Team name cannot exceed {MaxNameLength} characters.", nameof(name));
+            throw new DomainValidationException($"Team name cannot exceed {_maxNameLength} characters.", nameof(name));
         }
 
         Name = normalizedName;

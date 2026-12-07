@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common.Outbox;
 
 namespace SportTournaments.Api.BackgroundServices;
@@ -6,7 +6,7 @@ namespace SportTournaments.Api.BackgroundServices;
 public sealed class RedisOutboxBackgroundService(IServiceScopeFactory scopeFactory, IOptions<OutboxProcessingSettings> options,
     ILogger<RedisOutboxBackgroundService> logger) : BackgroundService
 {
-    private static readonly string[] SupportedMessageTypes =
+    private static readonly string[] _supportedMessageTypes =
     [
         OutboxMessageTypes.TournamentListCacheInvalidationRequested,
         OutboxMessageTypes.TournamentDetailsCacheInvalidationRequested
@@ -29,14 +29,14 @@ public sealed class RedisOutboxBackgroundService(IServiceScopeFactory scopeFacto
                 using (var scope = scopeFactory.CreateScope())
                 {
                     var processor = scope.ServiceProvider.GetRequiredService<IOutboxProcessor>();
-                    claimedCount = await processor.ProcessBatchAsync(SupportedMessageTypes, stoppingToken);
+                    claimedCount = await processor.ProcessBatchAsync(_supportedMessageTypes, stoppingToken).ConfigureAwait(false);
                 }
 
                 // The scope is disposed before waiting for the next poll.
                 // If we claimed a full batch, immediately check for more.
                 if (claimedCount < settings.BatchSize)
                 {
-                    await Task.Delay(settings.PollingInterval, stoppingToken);
+                    await Task.Delay(settings.PollingInterval, stoppingToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -51,7 +51,7 @@ public sealed class RedisOutboxBackgroundService(IServiceScopeFactory scopeFacto
                 // dependency remains unavailable.
                 try
                 {
-                    await Task.Delay(settings.PollingInterval, stoppingToken);
+                    await Task.Delay(settings.PollingInterval, stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

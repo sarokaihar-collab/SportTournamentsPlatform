@@ -1,9 +1,11 @@
-﻿using SportTournaments.Domain.Exceptions;
+using SportTournaments.Domain.Exceptions;
+
+namespace SportTournaments.Domain.Common;
 
 public sealed class UserIdentity
 {
-    private const int MaxIssuerLength = 500;
-    private const int MaxSubjectLength = 255;
+    private const int _maxIssuerLength = 500;
+    private const int _maxSubjectLength = 255;
 
     // Constructor used by EF Core.
     private UserIdentity()
@@ -38,9 +40,9 @@ public sealed class UserIdentity
             throw new DomainValidationException("Issuer cannot be empty.", nameof(issuer));
         }
 
-        if (issuer.Length > MaxIssuerLength)
+        if (issuer.Length > _maxIssuerLength)
         {
-            throw new DomainValidationException($"Issuer cannot exceed {MaxIssuerLength} characters.", nameof(issuer));
+            throw new DomainValidationException($"Issuer cannot exceed {_maxIssuerLength} characters.", nameof(issuer));
         }
 
         return issuer;
@@ -53,9 +55,9 @@ public sealed class UserIdentity
             throw new DomainValidationException("Subject cannot be empty.", nameof(subject));
         }
 
-        if (subject.Length > MaxSubjectLength)
+        if (subject.Length > _maxSubjectLength)
         {
-            throw new DomainValidationException($"Subject cannot exceed {MaxSubjectLength} characters.", nameof(subject));
+            throw new DomainValidationException($"Subject cannot exceed {_maxSubjectLength} characters.", nameof(subject));
         }
 
         return subject;

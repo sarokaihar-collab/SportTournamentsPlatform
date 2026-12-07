@@ -1,4 +1,4 @@
-﻿using SportTournaments.Domain.Common;
+using SportTournaments.Domain.Common;
 using SportTournaments.Domain.Exceptions;
 
 namespace SportTournaments.UnitTests.Domain.Common;
@@ -6,7 +6,7 @@ namespace SportTournaments.UnitTests.Domain.Common;
 public sealed class UserTests
 {
     [Fact]
-    public void Constructor_WithValidDisplayName_CreatesUserAndTrimsName()
+    public void ConstructorWithValidDisplayNameCreatesUserAndTrimsName()
     {
         var user = new User("  Alex Smith  ", "Test@gmail.com");
 
@@ -18,13 +18,13 @@ public sealed class UserTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Constructor_WithEmptyDisplayName_ThrowsArgumentException(string displayName)
+    public void ConstructorWithEmptyDisplayNameThrowsArgumentException(string displayName)
     {
         Assert.Throws<DomainValidationException>(() => new User(displayName, "Test@gmail.com"));
     }
 
     [Fact]
-    public void Constructor_WithDisplayNameLongerThan100Characters_ThrowsException()
+    public void ConstructorWithDisplayNameLongerThan100CharactersThrowsException()
     {
         var displayName = new string('A', 101);
 
@@ -32,7 +32,7 @@ public sealed class UserTests
     }
 
     [Fact]
-    public void Rename_WithValidDisplayName_UpdatesAndTrimsName()
+    public void RenameWithValidDisplayNameUpdatesAndTrimsName()
     {
         var user = new User("Alex Smith", "Test@gmail.com");
 
@@ -42,7 +42,7 @@ public sealed class UserTests
     }
 
     [Fact]
-    public void Rename_WithEmptyDisplayName_ThrowsArgumentException()
+    public void RenameWithEmptyDisplayNameThrowsArgumentException()
     {
         var user = new User("Alex Smith", "Test@gmail.com");
 

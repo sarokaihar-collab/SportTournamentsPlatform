@@ -1,4 +1,4 @@
-﻿using SportTournaments.Application.Common.Outbox;
+using SportTournaments.Application.Common.Outbox;
 using SportTournaments.Application.Repositories;
 using SportTournaments.Application.Tournaments;
 using SportTournaments.Application.Tournaments.Commands.CreateTournament;
@@ -12,7 +12,7 @@ namespace SportTournaments.UnitTests.Tournaments.Commands.CreateTournament;
 public sealed class CreateTournamentHandlerTests
 {
     [Fact]
-    public async Task HandleAsync_WhenCreationSucceeds_CreatesTournamentAndInvalidatesListCache()
+    public async Task HandleAsyncWhenCreationSucceedsCreatesTournamentAndInvalidatesListCache()
     {
         // Arrange
         var command = CreateCommand();
@@ -58,7 +58,7 @@ public sealed class CreateTournamentHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenRepositoryFails_DoesNotInvalidateCache()
+    public async Task HandleAsyncWhenRepositoryFailsDoesNotInvalidateCache()
     {
         // Arrange
         var command = CreateCommand();

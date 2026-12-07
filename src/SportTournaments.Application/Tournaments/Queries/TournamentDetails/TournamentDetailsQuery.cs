@@ -1,25 +1,25 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common.Interfaces;
 using SportTournaments.Application.Repositories;
-using SportTournaments.Application.Tournaments;
 using SportTournaments.Application.Tournaments.Interfaces;
 using SportTournaments.Application.Tournaments.Queries;
 
-public sealed class TournamentDetailsQuery(ITournamentRepository tournamentRepository, 
-    ICacheService cacheService, IOptions<TournamentCacheSettings> cacheSettings) : ITournamentDetailsQuery
+namespace SportTournaments.Application.Tournaments.TournamentDetails;
+
+public sealed class TournamentDetailsQuery(ITournamentRepository tournamentRepository, ICacheService cacheService, IOptions<TournamentCacheSettings> cacheSettings) : ITournamentDetailsQuery
 {
     public async Task<TournamentListItem?> ExecuteAsync(Guid id, CancellationToken cancellationToken)
     {
         var cacheKey = TournamentCacheKeys.Details(id);
 
-        var cached = await cacheService.GetAsync<TournamentListItem>(cacheKey, cancellationToken);
+        var cached = await cacheService.GetAsync<TournamentListItem>(cacheKey, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
         {
             return cached;
         }
 
-        var tournament = await tournamentRepository.GetByIdAsync(id, cancellationToken);
+        var tournament = await tournamentRepository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
 
         if (tournament is null)
         {
@@ -35,7 +35,7 @@ public sealed class TournamentDetailsQuery(ITournamentRepository tournamentRepos
             tournament.PlayersOnFieldPerTeam,
             tournament.Status.ToString());
 
-        await cacheService.SetAsync(cacheKey, result, cacheSettings.Value.DetailsTtl, cancellationToken);
+        await cacheService.SetAsync(cacheKey, result, cacheSettings.Value.DetailsTtl, cancellationToken).ConfigureAwait(false);
 
         return result;
     }

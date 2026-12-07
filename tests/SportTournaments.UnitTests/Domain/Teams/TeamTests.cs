@@ -1,4 +1,4 @@
-﻿using SportTournaments.Domain.Exceptions;
+using SportTournaments.Domain.Exceptions;
 using SportTournaments.Domain.Teams;
 
 namespace SportTournaments.UnitTests.Domain.Teams;
@@ -6,7 +6,7 @@ namespace SportTournaments.UnitTests.Domain.Teams;
 public sealed class TeamTests
 {
     [Fact]
-    public void Constructor_WithValidName_CreatesTeamAndTrimsName()
+    public void ConstructorWithValidNameCreatesTeamAndTrimsName()
     {
         // Arrange
         const string name = "  FC Barcelona  ";
@@ -23,14 +23,14 @@ public sealed class TeamTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Constructor_WithEmptyName_ThrowsArgumentException(string name)
+    public void ConstructorWithEmptyNameThrowsArgumentException(string name)
     {
         // Act & Assert
         Assert.Throws<DomainValidationException>(() => new Team(name));
     }
 
     [Fact]
-    public void Constructor_WithNameLongerThan100Characters_ThrowsException()
+    public void ConstructorWithNameLongerThan100CharactersThrowsException()
     {
         // Arrange
         var name = new string('A', 101);
@@ -40,7 +40,7 @@ public sealed class TeamTests
     }
 
     [Fact]
-    public void Rename_WithValidName_UpdatesNameAndTrimsWhitespace()
+    public void RenameWithValidNameUpdatesNameAndTrimsWhitespace()
     {
         // Arrange
         var team = new Team("FC Barcelona");
@@ -53,7 +53,7 @@ public sealed class TeamTests
     }
 
     [Fact]
-    public void Rename_WithEmptyName_ThrowsArgumentException()
+    public void RenameWithEmptyNameThrowsArgumentException()
     {
         // Arrange
         var team = new Team("FC Barcelona");

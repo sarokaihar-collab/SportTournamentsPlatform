@@ -1,4 +1,6 @@
-﻿using SportTournaments.Domain.Common;
+using SportTournaments.Domain.Common;
+
+namespace SportTournaments.Application.Repositories;
 
 public interface IUserRepository
 {

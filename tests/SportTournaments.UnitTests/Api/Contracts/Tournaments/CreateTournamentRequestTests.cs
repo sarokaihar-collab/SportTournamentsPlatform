@@ -1,4 +1,4 @@
-﻿using SportTournaments.Api.Contracts.Tournaments;
+using SportTournaments.Api.Contracts.Tournaments;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 
@@ -7,7 +7,7 @@ namespace SportTournaments.UnitTests.Api.Contracts.Tournaments;
 public sealed class CreateTournamentRequestTests
 {
     [Fact]
-    public void Validate_WhenNameIsEmpty_ReturnsError()
+    public void ValidateWhenNameIsEmptyReturnsError()
     {
         var request = CreateValidRequest(name: "");
 
@@ -17,7 +17,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenNameExceeds100Characters_ReturnsError()
+    public void ValidateWhenNameExceeds100CharactersReturnsError()
     {
         var request = CreateValidRequest(name: new string('A', 101));
 
@@ -27,7 +27,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenMaxTeamsIsLessThanThree_ReturnsError()
+    public void ValidateWhenMaxTeamsIsLessThanThreeReturnsError()
     {
         var request = CreateValidRequest(maxTeams: 2);
 
@@ -37,7 +37,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenDeadlineIsOnStartDateInUtc_ReturnsError()
+    public void ValidateWhenDeadlineIsOnStartDateInUtcReturnsError()
     {
         var request = CreateValidRequest(deadline: new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.FromHours(3)));
 
@@ -47,7 +47,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenUtcDeadlineIsPreviousDay_ReturnsNoDeadlineError()
+    public void ValidateWhenUtcDeadlineIsPreviousDayReturnsNoDeadlineError()
     {
         var request = CreateValidRequest(deadline: new DateTimeOffset(2026, 11, 7, 2, 0, 0, TimeSpan.FromHours(3)));
 
@@ -57,7 +57,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenEndDateIsBeforeStartDate_ReturnsError()
+    public void ValidateWhenEndDateIsBeforeStartDateReturnsError()
     {
         var request = CreateValidRequest(startDate: new DateOnly(2026, 11, 8), endDate: new DateOnly(2026, 11, 7));
 
@@ -85,7 +85,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenRegistrationDeadlineIsMissing_ReturnsError()
+    public void ValidateWhenRegistrationDeadlineIsMissingReturnsError()
     {
         var request = new CreateTournamentRequest(
             "Test Tournament",
@@ -101,7 +101,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenStartDateIsMissing_ReturnsError()
+    public void ValidateWhenStartDateIsMissingReturnsError()
     {
         var request = new CreateTournamentRequest(
             "Test Tournament",
@@ -117,7 +117,7 @@ public sealed class CreateTournamentRequestTests
     }
 
     [Fact]
-    public void Validate_WhenEndDateIsMissing_ReturnsError()
+    public void ValidateWhenEndDateIsMissingReturnsError()
     {
         var request = new CreateTournamentRequest(
             "Test Tournament",

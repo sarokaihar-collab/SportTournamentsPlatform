@@ -1,7 +1,8 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common;
 using SportTournaments.Application.Tournaments;
 using SportTournaments.Application.Tournaments.Queries;
+using SportTournaments.Application.Tournaments.TournamentDetails;
 using SportTournaments.Domain.Tournaments;
 using SportTournaments.UnitTests.Common.Fakes;
 
@@ -10,7 +11,7 @@ namespace SportTournaments.UnitTests.Tournaments.Queries.TournamentDetails;
 public sealed class TournamentDetailsQueryTests
 {
     [Fact]
-    public async Task ExecuteAsync_WhenCacheContainsDetails_ReturnsCachedDetailsWithoutRepositoryCall()
+    public async Task ExecuteAsyncWhenCacheContainsDetailsReturnsCachedDetailsWithoutRepositoryCall()
     {
         // Arrange
         var tournamentId = Guid.NewGuid();
@@ -42,7 +43,7 @@ public sealed class TournamentDetailsQueryTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenCacheIsEmptyAndTournamentExists_LoadsAndCachesDetails()
+    public async Task ExecuteAsyncWhenCacheIsEmptyAndTournamentExistsLoadsAndCachesDetails()
     {
         // Arrange
         var tournament = CreateTournament();
@@ -84,7 +85,7 @@ public sealed class TournamentDetailsQueryTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenTournamentDoesNotExist_ReturnsNullWithoutCaching()
+    public async Task ExecuteAsyncWhenTournamentDoesNotExistReturnsNullWithoutCaching()
     {
         // Arrange
         var repository = new FakeTournamentRepository();

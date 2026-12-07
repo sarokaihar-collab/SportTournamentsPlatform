@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common;
 using SportTournaments.Application.Tournaments;
 using SportTournaments.Application.Tournaments.Queries;
@@ -10,7 +10,7 @@ namespace SportTournaments.UnitTests.Tournaments.Queries.TournamentList;
 public sealed class TournamentListQueryTests
 {
     [Fact]
-    public async Task ExecuteAsync_WhenCacheContainsList_ReturnsCachedListWithoutRepositoryCall()
+    public async Task ExecuteAsyncWhenCacheContainsListReturnsCachedListWithoutRepositoryCall()
     {
         // Arrange
         var repository = new FakeTournamentRepository();
@@ -44,7 +44,7 @@ public sealed class TournamentListQueryTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenCacheIsEmpty_LoadsFromRepositoryAndCachesResult()
+    public async Task ExecuteAsyncWhenCacheIsEmptyLoadsFromRepositoryAndCachesResult()
     {
         // Arrange
         var tournament = CreateTournament();
@@ -82,7 +82,7 @@ public sealed class TournamentListQueryTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenRepositoryReturnsNoTournaments_CachesEmptyList()
+    public async Task ExecuteAsyncWhenRepositoryReturnsNoTournamentsCachesEmptyList()
     {
         // Arrange
         var repository = new FakeTournamentRepository();

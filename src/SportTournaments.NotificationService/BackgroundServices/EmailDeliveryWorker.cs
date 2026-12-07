@@ -1,4 +1,4 @@
-﻿using SportTournaments.NotificationService.Email;
+using SportTournaments.NotificationService.Email;
 using SportTournaments.NotificationService.Persistence.Repositories;
 
 namespace SportTournaments.NotificationService.BackgroundServices;
@@ -13,7 +13,7 @@ public sealed class EmailDeliveryWorker(IServiceScopeFactory scopeFactory, ILogg
         {
             try
             {
-                await ProcessBatchAsync(stoppingToken);
+                await ProcessBatchAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -26,7 +26,7 @@ public sealed class EmailDeliveryWorker(IServiceScopeFactory scopeFactory, ILogg
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -45,7 +45,7 @@ public sealed class EmailDeliveryWorker(IServiceScopeFactory scopeFactory, ILogg
 
         var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
 
-        var deliveries = await repository.ClaimBatchAsync(batchSize: 10, lockDuration: TimeSpan.FromMinutes(2), cancellationToken);
+        var deliveries = await repository.ClaimBatchAsync(batchSize: 10, lockDuration: TimeSpan.FromMinutes(2), cancellationToken).ConfigureAwait(false);
 
         logger.LogInformation("Claimed {Count} email deliveries.", deliveries.Count);
 
@@ -55,7 +55,7 @@ public sealed class EmailDeliveryWorker(IServiceScopeFactory scopeFactory, ILogg
 
             try
             {
-                await emailSender.SendAsync(delivery.RecipientEmail, delivery.Subject, delivery.Body, cancellationToken);
+                await emailSender.SendAsync(delivery.RecipientEmail, delivery.Subject, delivery.Body, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -71,12 +71,12 @@ public sealed class EmailDeliveryWorker(IServiceScopeFactory scopeFactory, ILogg
                     exception.Message,
                     retryDelay: TimeSpan.FromMinutes(1),
                     maxAttempts: 5,
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
 
                 continue;
             }
 
-            await repository.MarkAsSentAsync(delivery.Id, delivery.LockToken!.Value, DateTimeOffset.UtcNow, cancellationToken);
+            await repository.MarkAsSentAsync(delivery.Id, delivery.LockToken!.Value, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
 
             logger.LogInformation("Email delivery {EmailDeliveryId} sent successfully.", delivery.Id);
         }

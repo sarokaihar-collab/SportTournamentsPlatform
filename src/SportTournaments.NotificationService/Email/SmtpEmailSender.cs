@@ -1,4 +1,4 @@
-﻿using MailKit.Net.Smtp;
+using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -33,7 +33,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpSettings> smtpOptions, ILogger<
                 _settings.Host,
                 _settings.Port,
                 SecureSocketOptions.StartTls,
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -48,10 +48,10 @@ public sealed class SmtpEmailSender(IOptions<SmtpSettings> smtpOptions, ILogger<
 
         logger.LogInformation("SMTP connection established. IsConnected: {IsConnected}.", client.IsConnected);
 
-        await client.AuthenticateAsync(_settings.Username, _settings.Password, cancellationToken);
+        await client.AuthenticateAsync(_settings.Username, _settings.Password, cancellationToken).ConfigureAwait(false);
 
-        await client.SendAsync(message, cancellationToken);
+        await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
 
-        await client.DisconnectAsync(true, cancellationToken);
+        await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
     }
 }

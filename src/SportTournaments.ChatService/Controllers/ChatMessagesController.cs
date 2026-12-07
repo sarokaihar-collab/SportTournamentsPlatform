@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using SportTournaments.ChatService.Contracts;
 using SportTournaments.ChatService.Persistence.Repositories;
@@ -9,13 +9,13 @@ namespace SportTournaments.ChatService.Controllers;
 [Route("api/tournaments/{tournamentId:guid}/messages")]
 public sealed class ChatMessagesController(ChatMessageRepository messageRepository) : ControllerBase
 {
-    private const int DefaultPageSize = 50;
-    private const int MaxPageSize = 100;
+    private const int _defaultPageSize = 50;
+    private const int _maxPageSize = 100;
 
     [HttpGet]
     public async Task<ActionResult<ChatMessagesPageDto>> GetPage(
         Guid tournamentId,
-        [FromQuery] int limit = DefaultPageSize,
+        [FromQuery] int limit = _defaultPageSize,
         [FromQuery] DateTimeOffset? beforeSentAtUtc = null,
         [FromQuery] string? beforeId = null,
         CancellationToken cancellationToken = default)
@@ -25,9 +25,9 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             return BadRequest("Tournament ID cannot be empty.");
         }
 
-        if (limit is < 1 or > MaxPageSize)
+        if (limit is < 1 or > _maxPageSize)
         {
-            return BadRequest($"Limit must be between 1 and {MaxPageSize}.");
+            return BadRequest($"Limit must be between 1 and {_maxPageSize}.");
         }
 
         var hasTimestamp = beforeSentAtUtc.HasValue;
@@ -50,7 +50,7 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             cursorId = parsedId;
         }
 
-        var messages = await messageRepository.GetPageAsync(tournamentId, limit, beforeSentAtUtc?.UtcDateTime, cursorId, cancellationToken);
+        var messages = await messageRepository.GetPageAsync(tournamentId, limit, beforeSentAtUtc?.UtcDateTime, cursorId, cancellationToken).ConfigureAwait(false);
 
         var hasMore = messages.Count > limit;
 

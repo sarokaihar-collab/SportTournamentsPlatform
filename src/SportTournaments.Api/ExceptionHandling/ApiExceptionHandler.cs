@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SportTournaments.Domain.Exceptions;
@@ -56,7 +56,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
             ProblemDetails = problemDetails
         };
 
-        if (await problemDetailsService.TryWriteAsync(context))
+        if (await problemDetailsService.TryWriteAsync(context).ConfigureAwait(false))
         {
             return true;
         }
@@ -67,7 +67,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
             httpContext.Response.Body,
             problemDetails,
             new JsonSerializerOptions(JsonSerializerDefaults.Web),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
 
         return true;
     }

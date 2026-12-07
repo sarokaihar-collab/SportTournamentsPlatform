@@ -77,7 +77,7 @@ app.MapGet(
     "/health/database",
     async (PlatformDbContext db, CancellationToken cancellationToken) =>
     {
-        var canConnect = await db.Database.CanConnectAsync(cancellationToken);
+        var canConnect = await db.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false);
 
         return canConnect ? Results.Ok(new
             {
@@ -87,4 +87,4 @@ app.MapGet(
             : Results.Problem(title: "Database is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
     });
 
-app.Run();
+await app.RunAsync().ConfigureAwait(false);

@@ -1,0 +1,41 @@
+# Automatic text detection
+* text=auto
+
+# C# source files
+*.cs text eol=lf
+*.csx text eol=lf
+
+# .NET project files
+*.csproj text eol=lf
+*.props text eol=lf
+*.targets text eol=lf
+*.sln text eol=lf
+
+# Configuration files
+*.json text eol=lf
+*.editorconfig text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.xml text eol=lf
+*.config text eol=lf
+*.env text eol=lf
+
+# Documentation
+*.md text eol=lf
+
+# Shell scripts
+*.sh text eol=lf
+
+# Windows PowerShell scripts
+*.ps1 text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.dll binary
+*.pdb binary
+*.zip binary

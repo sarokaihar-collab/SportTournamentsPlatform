@@ -1,4 +1,4 @@
-﻿using MassTransit;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SportTournaments.Contracts.Events.Tournaments;
@@ -10,9 +10,9 @@ namespace SportTournaments.NotificationService.Messaging.Consumers;
 public sealed class TournamentCreatedConsumer(NotificationDbContext dbContext, ILogger<TournamentCreatedConsumer> logger)
     : IConsumer<TournamentCreatedV1>
 {
-    private const string NotificationEventIdUniqueIndex = "ux_notifications_event_id";
+    private const string _notificationEventIdUniqueIndex = "ux_notifications_event_id";
 
-    private const string EmailDeliveryEventRecipientUniqueIndex = "ux_email_deliveries_event_recipient";
+    private const string _emailDeliveryEventRecipientUniqueIndex = "ux_email_deliveries_event_recipient";
 
     public async Task Consume(ConsumeContext<TournamentCreatedV1> context)
     {
@@ -50,7 +50,7 @@ public sealed class TournamentCreatedConsumer(NotificationDbContext dbContext, I
         try
         {
             // Both records are saved through the same DbContext.
-            await dbContext.SaveChangesAsync(context.CancellationToken);
+            await dbContext.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
         }
         catch (DbUpdateException exception) when (IsDuplicateEvent(exception))
         {
@@ -72,6 +72,6 @@ public sealed class TournamentCreatedConsumer(NotificationDbContext dbContext, I
             return false;
         }
 
-        return postgresException.ConstraintName is NotificationEventIdUniqueIndex or EmailDeliveryEventRecipientUniqueIndex;
+        return postgresException.ConstraintName is _notificationEventIdUniqueIndex or _emailDeliveryEventRecipientUniqueIndex;
     }
 }

@@ -1,21 +1,21 @@
-﻿using SportTournaments.Application.Common.Interfaces;
+using SportTournaments.Application.Common.Interfaces;
 using SportTournaments.Application.Common.Outbox;
 using SportTournaments.Application.Common.Outbox.Interfaces;
 using SportTournaments.Application.Outbox.Messages;
 using SportTournaments.Application.Repositories;
-using SportTournaments.Application.Tournaments;
-using SportTournaments.Application.Tournaments.Commands.CreateTournament;
 using SportTournaments.Application.Tournaments.Interfaces;
 using SportTournaments.Contracts.Events.Tournaments;
 using SportTournaments.Domain.Exceptions;
 using SportTournaments.Domain.Tournaments;
+
+namespace SportTournaments.Application.Tournaments.Commands.CreateTournament;
 
 public sealed class CreateTournamentHandler(ITournamentRepository tournamentRepository, ICacheService cacheService,
     IOutboxMessageWriter outboxMessageWriter, IUnitOfWork unitOfWork, IUserRepository userRepository) : ICreateTournamentHandler
 {
     public async Task<Guid> HandleAsync(CreateTournamentCommand command, CancellationToken cancellationToken)
     {
-        var organizer = await userRepository.GetByIdAsync(command.OrganizerId, cancellationToken);
+        var organizer = await userRepository.GetByIdAsync(command.OrganizerId, cancellationToken).ConfigureAwait(false);
 
         if (organizer is null)
         {
@@ -46,9 +46,9 @@ public sealed class CreateTournamentHandler(ITournamentRepository tournamentRepo
 
         outboxMessageWriter.Enqueue(OutboxMessageTypes.TournamentCreated, tournamentCreated);
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await cacheService.RemoveAsync(TournamentCacheKeys.List, cancellationToken);
+        await cacheService.RemoveAsync(TournamentCacheKeys.List, cancellationToken).ConfigureAwait(false);
 
         return tournament.Id;
     }

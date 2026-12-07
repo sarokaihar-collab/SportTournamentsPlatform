@@ -1,6 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SportTournaments.Domain.Common;
+
+namespace SportTournaments.Infrastructure.Persistence.Configurations;
 
 public sealed class UserIdentityConfiguration: IEntityTypeConfiguration<UserIdentity>
 {

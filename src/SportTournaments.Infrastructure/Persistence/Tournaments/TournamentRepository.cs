@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportTournaments.Application.Repositories;
 using SportTournaments.Domain.Tournaments;
 
@@ -18,16 +18,16 @@ public sealed class TournamentRepository(PlatformDbContext dbContext) : ITournam
             .AsNoTracking()
             .OrderBy(tournament => tournament.StartDate)
             .ThenBy(tournament => tournament.Name)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Tournament?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        return await dbContext.Tournaments.AsNoTracking().SingleOrDefaultAsync(tournament => tournament.Id == id, cancellationToken);
+        return await dbContext.Tournaments.AsNoTracking().SingleOrDefaultAsync(tournament => tournament.Id == id, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Tournament?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
     {
-        return await dbContext.Tournaments.AsTracking().SingleOrDefaultAsync(tournament => tournament.Id == id, cancellationToken);
+        return await dbContext.Tournaments.AsTracking().SingleOrDefaultAsync(tournament => tournament.Id == id, cancellationToken).ConfigureAwait(false);
     }
 }

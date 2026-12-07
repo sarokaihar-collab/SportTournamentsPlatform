@@ -1,4 +1,4 @@
-﻿using MassTransit;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +11,7 @@ using SportTournaments.Infrastructure.Messaging;
 using SportTournaments.Infrastructure.Persistence;
 using SportTournaments.Infrastructure.Persistence.Outbox;
 using SportTournaments.Infrastructure.Persistence.Tournaments;
+using SportTournaments.Infrastructure.Persistence.Users;
 
 namespace SportTournaments.Infrastructure;
 

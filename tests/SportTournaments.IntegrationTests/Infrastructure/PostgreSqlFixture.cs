@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportTournaments.Infrastructure.Persistence;
 
 namespace SportTournaments.IntegrationTests.Infrastructure;
@@ -9,15 +9,21 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PostgreSqlFixture()
     {
-        _connectionString = Environment.GetEnvironmentVariable("SPORTS_TOURNAMENT_TEST_CONNECTION")
-            ?? throw new InvalidOperationException("Environment variable " + "'SPORTS_TOURNAMENT_TEST_CONNECTION' is not configured.");
+        _connectionString = Environment.GetEnvironmentVariable(
+            "SPORTS_TOURNAMENT_TEST_CONNECTION")
+            ?? throw new InvalidOperationException(
+                "Environment variable " +
+                "'SPORTS_TOURNAMENT_TEST_CONNECTION' is not configured.");
     }
 
     public async Task InitializeAsync()
     {
-        await using var dbContext = CreateDbContext();
+        var dbContext = CreateDbContext();
 
-        await dbContext.Database.MigrateAsync();
+        await using (dbContext.ConfigureAwait(false))
+        {
+            await dbContext.Database.MigrateAsync().ConfigureAwait(false);
+        }
     }
 
     public Task DisposeAsync()
@@ -33,7 +39,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 }
 
-[CollectionDefinition(nameof(PostgreSqlCollection))]
-public sealed class PostgreSqlCollection : ICollectionFixture<PostgreSqlFixture>
+[CollectionDefinition(nameof(PostgreSqlTestGroup))]
+public sealed class PostgreSqlTestGroup : ICollectionFixture<PostgreSqlFixture>
 {
 }

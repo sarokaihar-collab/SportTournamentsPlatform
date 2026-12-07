@@ -1,4 +1,4 @@
-﻿namespace SportTournaments.NotificationService.Persistence.Entities;
+namespace SportTournaments.NotificationService.Persistence.Entities;
 
 public sealed class Notification
 {
@@ -10,10 +10,14 @@ public sealed class Notification
         string title, string message, DateTimeOffset eventOccurredAtUtc)
     {
         if (eventId == Guid.Empty)
+        {
             throw new ArgumentException("EventId cannot be empty.", nameof(eventId));
+        }
 
         if (recipientUserId == Guid.Empty)
+        {
             throw new ArgumentException("RecipientUserId cannot be empty.", nameof(recipientUserId));
+        }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(notificationType);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);

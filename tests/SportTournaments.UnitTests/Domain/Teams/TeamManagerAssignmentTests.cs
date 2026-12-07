@@ -1,4 +1,4 @@
-﻿using SportTournaments.Domain.Exceptions;
+using SportTournaments.Domain.Exceptions;
 using SportTournaments.Domain.Teams;
 
 namespace SportTournaments.UnitTests.Domain.Teams;
@@ -6,7 +6,7 @@ namespace SportTournaments.UnitTests.Domain.Teams;
 public sealed class TeamManagerAssignmentTests
 {
     [Fact]
-    public void Constructor_WithValidIds_CreatesAssignment()
+    public void ConstructorWithValidIdsCreatesAssignment()
     {
         // Arrange
         var teamId = Guid.NewGuid();
@@ -23,13 +23,13 @@ public sealed class TeamManagerAssignmentTests
     }
 
     [Fact]
-    public void Constructor_WithEmptyTeamId_ThrowsArgumentException()
+    public void ConstructorWithEmptyTeamIdThrowsArgumentException()
     {
         Assert.Throws<DomainValidationException>(() =>  new TeamManagerAssignment(Guid.Empty, Guid.NewGuid()));
     }
 
     [Fact]
-    public void Constructor_WithEmptyManagerId_ThrowsArgumentException()
+    public void ConstructorWithEmptyManagerIdThrowsArgumentException()
     {
         Assert.Throws<DomainValidationException>(() =>  new TeamManagerAssignment(Guid.NewGuid(), Guid.Empty));
     }

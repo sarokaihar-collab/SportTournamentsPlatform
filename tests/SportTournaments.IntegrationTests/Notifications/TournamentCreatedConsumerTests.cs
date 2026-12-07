@@ -1,4 +1,4 @@
-﻿using MassTransit;
+using MassTransit;
 using MassTransit.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +12,7 @@ namespace SportTournaments.IntegrationTests.Notifications;
 public sealed class TournamentCreatedConsumerTests(NotificationPostgreSqlFixture fixture) : IClassFixture<NotificationPostgreSqlFixture>
 {
     [Fact]
-    public async Task Consume_ShouldPersistNotification()
+    public async Task ConsumeShouldPersistNotification()
     {
         // Arrange
         await fixture.ResetAsync();
@@ -78,7 +78,7 @@ public sealed class TournamentCreatedConsumerTests(NotificationPostgreSqlFixture
     }
 
     [Fact]
-    public async Task Consume_ShouldIgnoreDuplicateEventDelivery()
+    public async Task ConsumeShouldIgnoreDuplicateEventDelivery()
     {
         // Arrange
         await fixture.ResetAsync();
@@ -141,7 +141,7 @@ public sealed class TournamentCreatedConsumerTests(NotificationPostgreSqlFixture
     }
 
     [Fact]
-    public async Task Consume_ShouldPublishFault_WhenDatabaseErrorIsNotDuplicateEventId()
+    public async Task ConsumeShouldPublishFaultWhenDatabaseErrorIsNotDuplicateEventId()
     {
         await fixture.ResetAsync();
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common.Outbox;
 
@@ -6,13 +6,13 @@ namespace SportTournaments.UnitTests.Common.Outbox;
 
 public sealed class OutboxProcessorTests
 {
-    private static readonly string[] TestMessageTypes =
+    private static readonly string[] _testMessageTypes =
     [
         "test-message.v1"
     ];
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenDispatchSucceeds_MarksMessageProcessed()
+    public async Task ProcessBatchAsyncWhenDispatchSucceedsMarksMessageProcessed()
     {
         // Arrange
         var message = CreateMessage();
@@ -26,7 +26,7 @@ public sealed class OutboxProcessorTests
         var sut = CreateSut(store, dispatcher);
 
         // Act
-        var processedCount = await sut.ProcessBatchAsync(TestMessageTypes);
+        var processedCount = await sut.ProcessBatchAsync(_testMessageTypes);
 
         // Assert
         Assert.Equal(1, processedCount);
@@ -41,11 +41,11 @@ public sealed class OutboxProcessorTests
 
         Assert.Empty(store.RetryCalls);
 
-        Assert.Contains(TestMessageTypes.First(), store.ClaimedMessageTypes);
+        Assert.Contains(_testMessageTypes.First(), store.ClaimedMessageTypes);
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenDispatchFails_SchedulesRetry()
+    public async Task ProcessBatchAsyncWhenDispatchFailsSchedulesRetry()
     {
         // Arrange
         var message = CreateMessage(attemptCount: 3);
@@ -64,7 +64,7 @@ public sealed class OutboxProcessorTests
         var sut = CreateSut(store, dispatcher, settings);
 
         // Act
-        var processedCount = await sut.ProcessBatchAsync(TestMessageTypes);
+        var processedCount = await sut.ProcessBatchAsync(_testMessageTypes);
 
         // Assert
         Assert.Equal(1, processedCount);
@@ -84,7 +84,7 @@ public sealed class OutboxProcessorTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenLeaseLostWhileMarkingProcessed_DoesNotScheduleRetry()
+    public async Task ProcessBatchAsyncWhenLeaseLostWhileMarkingProcessedDoesNotScheduleRetry()
     {
         // Arrange
         var message = CreateMessage();
@@ -99,7 +99,7 @@ public sealed class OutboxProcessorTests
         var sut = CreateSut(store, dispatcher);
 
         // Act
-        var processedCount = await sut.ProcessBatchAsync(TestMessageTypes);
+        var processedCount = await sut.ProcessBatchAsync(_testMessageTypes);
 
         // Assert
         Assert.Equal(1, processedCount);
@@ -109,7 +109,7 @@ public sealed class OutboxProcessorTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_WhenLeaseLostWhileSchedulingRetry_DoesNotPropagateException()
+    public async Task ProcessBatchAsyncWhenLeaseLostWhileSchedulingRetryDoesNotPropagateException()
     {
         // Arrange
         var message = CreateMessage();
@@ -128,7 +128,7 @@ public sealed class OutboxProcessorTests
         var sut = CreateSut(store, dispatcher);
 
         // Act
-        var processedCount = await sut.ProcessBatchAsync(TestMessageTypes);
+        var processedCount = await sut.ProcessBatchAsync(_testMessageTypes);
 
         // Assert
         Assert.Equal(1, processedCount);

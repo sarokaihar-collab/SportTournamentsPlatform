@@ -1,4 +1,4 @@
-﻿using SportTournaments.Domain;
+using SportTournaments.Domain;
 using SportTournaments.Domain.Enums;
 using SportTournaments.Domain.Exceptions;
 
@@ -9,7 +9,7 @@ public sealed class TournamentRegistrationTests
     [Theory]
     [InlineData(RegistrationStatus.Confirmed)]
     [InlineData(RegistrationStatus.Waitlisted)]
-    public void Constructor_WithValidData_CreatesRegistration(
+    public void ConstructorWithValidDataCreatesRegistration(
         RegistrationStatus initialStatus)
     {
         var tournamentId = Guid.NewGuid();
@@ -25,25 +25,25 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void Constructor_WithEmptyTournamentId_ThrowsException()
+    public void ConstructorWithEmptyTournamentIdThrowsException()
     {
         Assert.Throws<DomainValidationException>(() => new TournamentRegistration(Guid.Empty, Guid.NewGuid(), RegistrationStatus.Confirmed));
     }
 
     [Fact]
-    public void Constructor_WithEmptyTeamId_ThrowsException()
+    public void ConstructorWithEmptyTeamIdThrowsException()
     {
         Assert.Throws<DomainValidationException>(() => new TournamentRegistration(Guid.NewGuid(), Guid.Empty, RegistrationStatus.Confirmed));
     }
 
     [Fact]
-    public void Constructor_WithCancelledStatus_ThrowsException()
+    public void ConstructorWithCancelledStatusThrowsException()
     {
         Assert.Throws<DomainValidationException>(() => new TournamentRegistration(Guid.NewGuid(), Guid.NewGuid(), RegistrationStatus.Cancelled));
     }
 
     [Fact]
-    public void ConfirmFromWaitlist_WhenWaitlisted_ChangesStatus()
+    public void ConfirmFromWaitlistWhenWaitlistedChangesStatus()
     {
         var registration = CreateRegistration(RegistrationStatus.Waitlisted);
 
@@ -53,7 +53,7 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void ConfirmFromWaitlist_WhenAlreadyConfirmed_ThrowsException()
+    public void ConfirmFromWaitlistWhenAlreadyConfirmedThrowsException()
     {
         var registration = CreateRegistration(RegistrationStatus.Confirmed);
 
@@ -64,7 +64,7 @@ public sealed class TournamentRegistrationTests
     [Theory]
     [InlineData(RegistrationStatus.Confirmed)]
     [InlineData(RegistrationStatus.Waitlisted)]
-    public void Cancel_WhenNotCancelled_ChangesStatus(RegistrationStatus initialStatus)
+    public void CancelWhenNotCancelledChangesStatus(RegistrationStatus initialStatus)
     {
         var registration = CreateRegistration(initialStatus);
 
@@ -74,7 +74,7 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void Cancel_WhenAlreadyCancelled_ThrowsException()
+    public void CancelWhenAlreadyCancelledThrowsException()
     {
         var registration = CreateRegistration(RegistrationStatus.Confirmed);
 
@@ -85,7 +85,7 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void ReRegister_WhenCancelled_UpdatesStatusAndRegistrationTime()
+    public void ReRegisterWhenCancelledUpdatesStatusAndRegistrationTime()
     {
         var registration = new TournamentRegistration(Guid.NewGuid(), Guid.NewGuid(), RegistrationStatus.Confirmed);
 
@@ -102,7 +102,7 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void ReRegister_WhenNotCancelled_ThrowsInvalidOperationException()
+    public void ReRegisterWhenNotCancelledThrowsInvalidOperationException()
     {
         var registration = new TournamentRegistration(Guid.NewGuid(), Guid.NewGuid(), RegistrationStatus.Confirmed);
 
@@ -110,7 +110,7 @@ public sealed class TournamentRegistrationTests
     }
 
     [Fact]
-    public void ReRegister_WhenStatusIsInvalid_ThrowsArgumentOutOfRangeException()
+    public void ReRegisterWhenStatusIsInvalidThrowsArgumentOutOfRangeException()
     {
         var registration = new TournamentRegistration(Guid.NewGuid(), Guid.NewGuid(), RegistrationStatus.Confirmed);
 

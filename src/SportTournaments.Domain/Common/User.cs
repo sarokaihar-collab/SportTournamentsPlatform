@@ -1,12 +1,12 @@
-﻿using SportTournaments.Domain.Exceptions;
+using SportTournaments.Domain.Exceptions;
 using System.Net.Mail;
 
 namespace SportTournaments.Domain.Common;
 
 public sealed class User
 {
-    private const int MaxDisplayNameLength = 100;
-    private const int MaxEmailLength = 254;
+    private const int _maxDisplayNameLength = 100;
+    private const int _maxEmailLength = 254;
 
     // Constructor used by EF Core.
     private User()
@@ -48,9 +48,9 @@ public sealed class User
 
         var normalizedName = displayName.Trim();
 
-        if (normalizedName.Length > MaxDisplayNameLength)
+        if (normalizedName.Length > _maxDisplayNameLength)
         {
-            throw new DomainValidationException($"Display name cannot exceed {MaxDisplayNameLength} characters.", nameof(displayName));
+            throw new DomainValidationException($"Display name cannot exceed {_maxDisplayNameLength} characters.", nameof(displayName));
         }
 
         return normalizedName;
@@ -65,9 +65,9 @@ public sealed class User
 
         var normalizedEmail = email.Trim().ToLowerInvariant();
 
-        if (normalizedEmail.Length > MaxEmailLength)
+        if (normalizedEmail.Length > _maxEmailLength)
         {
-            throw new DomainValidationException($"Email cannot exceed {MaxEmailLength} characters.", nameof(email));
+            throw new DomainValidationException($"Email cannot exceed {_maxEmailLength} characters.", nameof(email));
         }
 
         if (!MailAddress.TryCreate(normalizedEmail, out var mailAddress)

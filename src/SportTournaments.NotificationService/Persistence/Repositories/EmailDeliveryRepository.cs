@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportTournaments.NotificationService.Persistence.Entities;
 
 namespace SportTournaments.NotificationService.Persistence.Repositories;
@@ -7,11 +7,9 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
 {
     public async Task<IReadOnlyList<EmailDelivery>> ClaimBatchAsync(int batchSize, TimeSpan lockDuration, CancellationToken cancellationToken = default)
     {
-        if (batchSize <= 0)
-            throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
 
-        if (lockDuration <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(lockDuration));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lockDuration, TimeSpan.Zero);
 
         var lockToken = Guid.NewGuid();
         var lockedUntilUtc = DateTimeOffset.UtcNow.Add(lockDuration);
@@ -32,7 +30,7 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
             LIMIT {batchSize}
             FOR UPDATE SKIP LOCKED
             """)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (var delivery in deliveries)
         {
@@ -40,7 +38,7 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         return deliveries;
     }
@@ -48,12 +46,11 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
     public async Task MarkAsFailedAsync(Guid emailDeliveryId, Guid lockToken, string error, TimeSpan retryDelay,
         int maxAttempts, CancellationToken cancellationToken = default)
     {
-        if (retryDelay < TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(retryDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(retryDelay, TimeSpan.Zero);
 
         var delivery = await dbContext.EmailDeliveries.SingleOrDefaultAsync(x => x.Id == emailDeliveryId
                      && x.Status == EmailDeliveryStatus.Pending && x.LockToken == lockToken
-                     && x.LockedUntilUtc > DateTimeOffset.UtcNow, cancellationToken);
+                     && x.LockedUntilUtc > DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
 
         if (delivery is null)
         {
@@ -64,7 +61,7 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
 
         delivery.ReleaseLease();
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task MarkAsSentAsync(Guid emailDeliveryId, Guid lockToken, DateTimeOffset sentAtUtc, CancellationToken cancellationToken = default)
@@ -72,7 +69,7 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
         var delivery = await dbContext.EmailDeliveries.SingleOrDefaultAsync(x => x.Id == emailDeliveryId
                                                                                  && x.Status == EmailDeliveryStatus.Pending
                                                                                  && x.LockToken == lockToken
-                                                                                 && x.LockedUntilUtc > DateTimeOffset.UtcNow, cancellationToken);
+                                                                                 && x.LockedUntilUtc > DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
 
         if (delivery is null)
         {
@@ -81,6 +78,6 @@ public sealed class EmailDeliveryRepository(NotificationDbContext dbContext) : I
 
         delivery.MarkSent(sentAtUtc);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 }

@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common.Outbox;
 
 namespace SportTournaments.Api.BackgroundServices;
@@ -6,7 +6,7 @@ namespace SportTournaments.Api.BackgroundServices;
 public sealed class RabbitMqOutboxBackgroundService(IServiceScopeFactory scopeFactory, IOptions<OutboxProcessingSettings> options,
     ILogger<RabbitMqOutboxBackgroundService> logger) : BackgroundService
 {
-    private static readonly string[] SupportedMessageTypes =
+    private static readonly string[] _supportedMessageTypes =
     [
         OutboxMessageTypes.TournamentCreated
     ];
@@ -25,11 +25,15 @@ public sealed class RabbitMqOutboxBackgroundService(IServiceScopeFactory scopeFa
 
                 try
                 {
-                    await using var scope = scopeFactory.CreateAsyncScope();
+                    var scope = scopeFactory.CreateAsyncScope();
 
-                    var processor = scope.ServiceProvider.GetRequiredService<IOutboxProcessor>();
+                    await using (scope.ConfigureAwait(false))
+                    {
+                        var processor = scope.ServiceProvider.GetRequiredService<IOutboxProcessor>();
 
-                    claimedCount = await processor.ProcessBatchAsync(SupportedMessageTypes, stoppingToken);
+                        claimedCount = await processor.ProcessBatchAsync(_supportedMessageTypes, stoppingToken).ConfigureAwait(false);
+                    }
+
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -39,14 +43,14 @@ public sealed class RabbitMqOutboxBackgroundService(IServiceScopeFactory scopeFa
                 {
                     logger.LogError(exception, "Unexpected error while processing RabbitMQ Outbox batch.");
 
-                    await Task.Delay(settings.PollingInterval, stoppingToken);
+                    await Task.Delay(settings.PollingInterval, stoppingToken).ConfigureAwait(false);
 
                     continue;
                 }
 
                 if (claimedCount < settings.BatchSize)
                 {
-                    await Task.Delay(settings.PollingInterval, stoppingToken);
+                    await Task.Delay(settings.PollingInterval, stoppingToken).ConfigureAwait(false);
                 }
             }
         }

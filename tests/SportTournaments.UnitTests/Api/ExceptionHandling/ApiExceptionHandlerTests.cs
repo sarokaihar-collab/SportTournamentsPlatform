@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using SportTournaments.Api.ExceptionHandling;
 using SportTournaments.Domain.Exceptions;
@@ -9,7 +9,7 @@ namespace SportTournaments.UnitTests.Api.ExceptionHandling;
 public sealed class ApiExceptionHandlerTests
 {
     [Fact]
-    public async Task TryHandleAsync_WhenDomainValidationException_Returns400()
+    public async Task TryHandleAsyncWhenDomainValidationExceptionReturns400()
     {
         var exception = new DomainValidationException("Tournament name cannot be empty.", "name");
 
@@ -25,7 +25,7 @@ public sealed class ApiExceptionHandlerTests
     }
 
     [Fact]
-    public async Task TryHandleAsync_WhenDomainOperationIsNotAllowed_Returns409()
+    public async Task TryHandleAsyncWhenDomainOperationIsNotAllowedReturns409()
     {
         var exception = new DomainOperationNotAllowedException("Tournament cannot be cancelled in its current state.");
 
@@ -42,7 +42,7 @@ public sealed class ApiExceptionHandlerTests
     }
 
     [Fact]
-    public async Task TryHandleAsync_WhenConcurrencyException_Returns409WithoutExposingInternalDetails()
+    public async Task TryHandleAsyncWhenConcurrencyExceptionReturns409WithoutExposingInternalDetails()
     {
         const string internalMessage = "Sensitive database details: internal table and query information.";
 
@@ -62,7 +62,7 @@ public sealed class ApiExceptionHandlerTests
     }
 
     [Fact]
-    public async Task TryHandleAsync_WhenExceptionIsUnknown_ReturnsFalse()
+    public async Task TryHandleAsyncWhenExceptionIsUnknownReturnsFalse()
     {
         var exception = new InvalidOperationException("Unexpected internal failure.");
 
@@ -85,7 +85,7 @@ public sealed class ApiExceptionHandlerTests
         var handled = await handler.TryHandleAsync(
             context,
             exception,
-            CancellationToken.None);
+            CancellationToken.None).ConfigureAwait(false);
 
         return (context, handled);
     }
@@ -94,7 +94,7 @@ public sealed class ApiExceptionHandlerTests
     {
         context.Response.Body.Position = 0;
 
-        using var document = await JsonDocument.ParseAsync(context.Response.Body);
+        using var document = await JsonDocument.ParseAsync(context.Response.Body).ConfigureAwait(false);
 
         return document.RootElement.Clone();
     }

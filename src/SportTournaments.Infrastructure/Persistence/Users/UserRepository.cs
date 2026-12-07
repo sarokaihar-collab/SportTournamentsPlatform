@@ -1,6 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SportTournaments.Application.Repositories;
 using SportTournaments.Domain.Common;
-using SportTournaments.Infrastructure.Persistence;
+
+namespace SportTournaments.Infrastructure.Persistence.Users;
 
 public sealed class UserRepository(PlatformDbContext dbContext) : IUserRepository
 {

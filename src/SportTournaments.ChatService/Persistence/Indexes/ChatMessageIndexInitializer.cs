@@ -1,15 +1,15 @@
-﻿using MongoDB.Driver;
+using MongoDB.Driver;
 using SportTournaments.ChatService.Persistence.Documents;
 
 namespace SportTournaments.ChatService.Persistence.Indexes;
 
 public sealed class ChatMessageIndexInitializer(IMongoDatabase database)
 {
-    private const string CollectionName = "chat_messages";
+    private const string _collectionName = "chat_messages";
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var collection = database.GetCollection<ChatMessageDocument>(CollectionName);
+        var collection = database.GetCollection<ChatMessageDocument>(_collectionName);
 
         var indexKeys = Builders<ChatMessageDocument>.IndexKeys
             .Ascending(message => message.TournamentId)

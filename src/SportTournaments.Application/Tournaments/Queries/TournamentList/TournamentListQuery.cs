@@ -1,22 +1,21 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using SportTournaments.Application.Common.Interfaces;
 using SportTournaments.Application.Repositories;
-using SportTournaments.Application.Tournaments;
-using SportTournaments.Application.Tournaments.Queries;
 
-public sealed class TournamentListQuery(ITournamentRepository tournamentRepository, 
-    ICacheService cacheService, IOptions<TournamentCacheSettings> cacheSettings) : ITournamentListQuery
+namespace SportTournaments.Application.Tournaments.Queries;
+
+public sealed class TournamentListQuery(ITournamentRepository tournamentRepository, ICacheService cacheService, IOptions<TournamentCacheSettings> cacheSettings) : ITournamentListQuery
 {
     public async Task<IReadOnlyList<TournamentListItem>> ExecuteAsync(CancellationToken cancellationToken)
     {
-        var cached = await cacheService.GetAsync<List<TournamentListItem>>(TournamentCacheKeys.List, cancellationToken);
+        var cached = await cacheService.GetAsync<List<TournamentListItem>>(TournamentCacheKeys.List, cancellationToken).ConfigureAwait(false);
 
         if (cached is not null)
         {
             return cached;
         }
 
-        var tournaments = await tournamentRepository.GetAllAsync(cancellationToken);
+        var tournaments = await tournamentRepository.GetAllAsync(cancellationToken).ConfigureAwait(false);
 
         var result = tournaments
             .Select(tournament => new TournamentListItem(
@@ -29,7 +28,7 @@ public sealed class TournamentListQuery(ITournamentRepository tournamentReposito
                 tournament.Status.ToString()))
             .ToList();
 
-        await cacheService.SetAsync(TournamentCacheKeys.List, result, cacheSettings.Value.ListTtl, cancellationToken);
+        await cacheService.SetAsync(TournamentCacheKeys.List, result, cacheSettings.Value.ListTtl, cancellationToken).ConfigureAwait(false);
 
         return result;
     }

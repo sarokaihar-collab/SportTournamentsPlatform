@@ -1,12 +1,12 @@
-﻿using SportTournaments.Domain.Enums;
+using SportTournaments.Domain.Enums;
 using SportTournaments.Domain.Exceptions;
 
 namespace SportTournaments.Domain.Tournaments;
 
 public sealed class Tournament
 {
-    private const int MinTeams = 3;
-    private const int MaxNameLength = 100;
+    private const int _minTeams = 3;
+    private const int _maxNameLength = 100;
 
     // Constructor used by EF Core.
     private Tournament()
@@ -97,10 +97,7 @@ public sealed class Tournament
             throw new InvalidOperationException("Capacity can only be changed while registration is open.");
         }
 
-        if (confirmedTeamsCount < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(confirmedTeamsCount));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(confirmedTeamsCount);
 
         ValidateMaxTeams(newMaxTeams);
 
@@ -180,9 +177,9 @@ public sealed class Tournament
 
         var normalizedName = name.Trim();
 
-        if (normalizedName.Length > MaxNameLength)
+        if (normalizedName.Length > _maxNameLength)
         {
-            throw new DomainValidationException($"Tournament name cannot exceed {MaxNameLength} characters.", nameof(name));
+            throw new DomainValidationException($"Tournament name cannot exceed {_maxNameLength} characters.", nameof(name));
         }
 
         return normalizedName;
@@ -190,9 +187,9 @@ public sealed class Tournament
 
     private static void ValidateMaxTeams(int maxTeams)
     {
-        if (maxTeams < MinTeams)
+        if (maxTeams < _minTeams)
         {
-            throw new DomainOperationNotAllowedException($"Tournament must allow at least {MinTeams} teams.");
+            throw new DomainOperationNotAllowedException($"Tournament must allow at least {_minTeams} teams.");
         }
     }
 }

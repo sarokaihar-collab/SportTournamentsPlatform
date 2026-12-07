@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SportTournaments.NotificationService.Persistence;
 
@@ -6,8 +6,8 @@ namespace SportTournaments.IntegrationTests.Notifications;
 
 public sealed class NotificationPostgreSqlFixture : IAsyncLifetime
 {
-    private const string TestDatabaseName = "sport_tournaments_notification_service_tests";
-    private const string TestConnectionString = "SPORTS_TOURNAMENT_NOTIFICATION_TEST_CONNECTION";
+    private const string _testDatabaseName = "sport_tournaments_notification_service_tests";
+    private const string _testConnectionString = "SPORTS_TOURNAMENT_NOTIFICATION_TEST_CONNECTION";
 
 
     private readonly DbContextOptions<NotificationDbContext> _dbContextOptions;
@@ -16,19 +16,19 @@ public sealed class NotificationPostgreSqlFixture : IAsyncLifetime
 
     public NotificationPostgreSqlFixture()
     {
-        var connectionString = Environment.GetEnvironmentVariable(TestConnectionString);
+        var connectionString = Environment.GetEnvironmentVariable(_testConnectionString);
 
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException($"Environment variable '{TestConnectionString}' is not configured.");
+            throw new InvalidOperationException($"Environment variable '{_testConnectionString}' is not configured.");
         }
 
         var connectionStringBuilder = new NpgsqlConnectionStringBuilder(connectionString);
 
         // Protect the application database from accidental test cleanup.
-        if (!string.Equals(connectionStringBuilder.Database, TestDatabaseName, StringComparison.Ordinal))
+        if (!string.Equals(connectionStringBuilder.Database, _testDatabaseName, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"Notification integration tests must use database " + $"'{TestDatabaseName}'.");
+            throw new InvalidOperationException($"Notification integration tests must use database " + $"'{_testDatabaseName}'.");
         }
 
         ConnectionString = connectionStringBuilder.ConnectionString;
@@ -43,9 +43,12 @@ public sealed class NotificationPostgreSqlFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await using var dbContext = CreateDbContext();
+        var dbContext = CreateDbContext();
 
-        await dbContext.Database.MigrateAsync();
+        await using (dbContext.ConfigureAwait(false))
+        {
+            await dbContext.Database.MigrateAsync().ConfigureAwait(false);
+        }
     }
 
     public Task DisposeAsync()
@@ -55,9 +58,13 @@ public sealed class NotificationPostgreSqlFixture : IAsyncLifetime
 
     public async Task ResetAsync()
     {
-        await using var dbContext = CreateDbContext();
+        var dbContext = CreateDbContext();
 
-        await dbContext.EmailDeliveries.ExecuteDeleteAsync();
-        await dbContext.Notifications.ExecuteDeleteAsync();
+        await using (dbContext.ConfigureAwait(false))
+        {
+            await dbContext.EmailDeliveries.ExecuteDeleteAsync().ConfigureAwait(false);
+
+            await dbContext.Notifications.ExecuteDeleteAsync().ConfigureAwait(false);
+        }
     }
 }

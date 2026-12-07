@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace SportTournaments.Application.Common.Outbox;
@@ -24,7 +24,7 @@ public sealed class OutboxProcessor(IOutboxMessageStore messageStore, IOutboxMes
 
         var settings = options.Value;
 
-        var messages = await messageStore.ClaimBatchAsync(supportedMessageTypes, settings.BatchSize, settings.LockDuration, cancellationToken);
+        var messages = await messageStore.ClaimBatchAsync(supportedMessageTypes, settings.BatchSize, settings.LockDuration, cancellationToken).ConfigureAwait(false);
 
         foreach (var message in messages)
         {
@@ -32,8 +32,8 @@ public sealed class OutboxProcessor(IOutboxMessageStore messageStore, IOutboxMes
 
             try
             {
-                await dispatcher.DispatchAsync(message.MessageType, message.Payload, cancellationToken);
-                await messageStore.MarkProcessedAsync(message.Id, message.LockToken, cancellationToken);
+                await dispatcher.DispatchAsync(message.MessageType, message.Payload, cancellationToken).ConfigureAwait(false);
+                await messageStore.MarkProcessedAsync(message.Id, message.LockToken, cancellationToken).ConfigureAwait(false);
 
                 logger.LogDebug("Outbox message {OutboxMessageId} of type {MessageType} processed.", message.Id, message.MessageType);
             }
@@ -57,7 +57,7 @@ public sealed class OutboxProcessor(IOutboxMessageStore messageStore, IOutboxMes
 
                 try
                 {
-                    await messageStore.ScheduleRetryAsync(message.Id, message.LockToken, retryDelay, safeError, cancellationToken);
+                    await messageStore.ScheduleRetryAsync(message.Id, message.LockToken, retryDelay, safeError, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OutboxLeaseLostException leaseException)
                 {
