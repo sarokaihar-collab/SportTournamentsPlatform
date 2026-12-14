@@ -7,7 +7,9 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -19,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SportTournaments.Api\SportTournaments.Api.csproj" />
+    <ProjectReference Include="..\..\src\SportTournaments.ChatClient\SportTournaments.ChatClient.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.Domain\SportTournaments.Domain.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.Application\SportTournaments.Application.csproj" />
   </ItemGroup>

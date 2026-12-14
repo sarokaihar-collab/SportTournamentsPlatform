@@ -13,12 +13,7 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
     private const int _maxPageSize = 100;
 
     [HttpGet]
-    public async Task<ActionResult<ChatMessagesPageDto>> GetPage(
-        Guid tournamentId,
-        [FromQuery] int limit = _defaultPageSize,
-        [FromQuery] DateTimeOffset? beforeSentAtUtc = null,
-        [FromQuery] string? beforeId = null,
-        CancellationToken cancellationToken = default)
+    public async Task<ActionResult<ChatMessagesPageDto>> GetPage(Guid tournamentId, [FromQuery] int limit = _defaultPageSize, [FromQuery] DateTimeOffset? beforeSentAtUtc = null, [FromQuery] string? beforeId = null, CancellationToken cancellationToken = default)
     {
         if (tournamentId == Guid.Empty)
         {
@@ -69,6 +64,59 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             .Reverse()
             .Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc))
             .ToArray();
+
+        return Ok(new ChatMessagesPageDto(items, nextCursor));
+    }
+
+    [HttpGet("after")]
+    public async Task<ActionResult<ChatMessagesPageDto>> GetPageAfter(Guid tournamentId, [FromQuery] int limit = _defaultPageSize, [FromQuery] DateTimeOffset? afterSentAtUtc = null, [FromQuery] string? afterId = null, CancellationToken cancellationToken = default)
+    {
+        if (tournamentId == Guid.Empty)
+        {
+            return BadRequest("Tournament ID cannot be empty.");
+        }
+
+        if (limit is < 1 or > _maxPageSize)
+        {
+            return BadRequest($"Limit must be between 1 and {_maxPageSize}.");
+        }
+
+        var hasTimestamp = afterSentAtUtc.HasValue;
+        var hasId = !string.IsNullOrWhiteSpace(afterId);
+
+        if (hasTimestamp != hasId)
+        {
+            return BadRequest("Both cursor parameters must be provided together.");
+        }
+
+        if (!ObjectId.TryParse(afterId, out var cursorId))
+        {
+            return BadRequest("Cursor ID is invalid.");
+        }
+
+        var messages = await messageRepository
+            .GetPageAfterAsync(
+                tournamentId,
+                limit,
+                afterSentAtUtc?.UtcDateTime,
+                cursorId,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        var hasMore = messages.Count > limit;
+
+        var pageMessages = messages.Take(limit).ToArray();
+
+        ChatMessagesCursorDto? nextCursor = null;
+
+        if (hasMore && pageMessages.Length > 0)
+        {
+            var newestMessage = pageMessages[^1];
+
+            nextCursor = new ChatMessagesCursorDto(newestMessage.SentAtUtc, newestMessage.Id.ToString());
+        }
+
+        var items = pageMessages.Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc)).ToArray();
 
         return Ok(new ChatMessagesPageDto(items, nextCursor));
     }

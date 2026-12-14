@@ -1,30 +1,35 @@
 using Microsoft.AspNetCore.SignalR.Client;
+using SportTournaments.ChatClient.Contracts;
+using SportTournaments.ChatClient.Services;
 
 const string hubUrl = "https://localhost:7060/hubs/chat";
+const int syncPageSize = 50;
 
 var tournamentId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 
 using var shutdownCts = new CancellationTokenSource();
 
+var isManualDisconnect = false;
+
 Console.CancelKeyPress += (_, eventArgs) =>
 {
-    eventArgs.Cancel = true;    
+    eventArgs.Cancel = true;
+    shutdownCts.Cancel();
 };
+
+using var httpClient = new HttpClient
+{
+    BaseAddress = new Uri("https://localhost:7060")
+};
+
+using var messageSynchronizer = new ChatMessageSynchronizer(httpClient, tournamentId, syncPageSize, DisplayMessage);
 
 await using var connection = new HubConnectionBuilder()
     .WithUrl(hubUrl)
     .WithAutomaticReconnect()
     .Build();
 
-connection.On<ChatMessageDto>("ReceiveMessage", message =>
-{
-    Console.WriteLine();
-    Console.WriteLine(
-        $"[{message.SentAtUtc:HH:mm:ss}] " +
-        $"{message.SenderDisplayName}: {message.Text}");
-
-    Console.Write("> ");
-});
+connection.On<ChatMessageDto>("ReceiveMessage", messageSynchronizer.HandleReceivedMessage);
 
 connection.Reconnecting += error =>
 {
@@ -46,13 +51,19 @@ connection.Reconnected += async connectionId =>
 
     try
     {
-        await connection.InvokeAsync("JoinTournament", tournamentId).ConfigureAwait(false);
+        await connection.InvokeAsync("JoinTournament", tournamentId, shutdownCts.Token).ConfigureAwait(false);
 
         Console.WriteLine($"Successfully rejoined tournament: {tournamentId}");
+
+        await messageSynchronizer.SynchronizeAsync(shutdownCts.Token).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+    {
+        // Application is shutting down.
     }
     catch (Exception exception)
     {
-        Console.WriteLine($"Failed to rejoin tournament: {exception.Message}");
+        Console.WriteLine($"Failed to restore chat: {exception.Message}");
     }
 };
 
@@ -61,32 +72,82 @@ connection.Closed += async error =>
     Console.WriteLine();
     Console.WriteLine($"SignalR connection closed: {error?.Message ?? "No error details"}");
 
-    if (shutdownCts.IsCancellationRequested)
+    if (shutdownCts.IsCancellationRequested || isManualDisconnect)
     {
         return;
     }
 
     Console.WriteLine("Starting manual reconnection...");
 
-    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token).ConfigureAwait(false);
+    await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId, shutdownCts.Token).ConfigureAwait(false);
 };
 
 try
 {
-    await ConnectAndJoinWithRetryAsync(connection, tournamentId, shutdownCts.Token).ConfigureAwait(false);
+    await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId,shutdownCts.Token).ConfigureAwait(false);
 
     Console.WriteLine($"Joined tournament: {tournamentId}");
     Console.WriteLine("Enter message or /exit to quit.");
+    Console.WriteLine("Commands: /disconnect, /reconnect, /sync");
 
     while (true)
     {
         Console.Write("> ");
 
-        var text = Console.ReadLine();
+        var text = await Console.In.ReadLineAsync(shutdownCts.Token).ConfigureAwait(false);
 
         if (text is null || text.Equals("/exit", StringComparison.OrdinalIgnoreCase))
         {
             break;
+        }
+
+        if (text.Equals("/disconnect", StringComparison.OrdinalIgnoreCase))
+        {
+            if (connection.State == HubConnectionState.Disconnected)
+            {
+                Console.WriteLine("Already disconnected.");
+                continue;
+            }
+
+            isManualDisconnect = true;
+
+            await connection.StopAsync(shutdownCts.Token).ConfigureAwait(false);
+
+            Console.WriteLine("SignalR disconnected manually.");
+            continue;
+        }
+
+        if (text.Equals("/reconnect", StringComparison.OrdinalIgnoreCase))
+        {
+            if (connection.State != HubConnectionState.Disconnected)
+            {
+                Console.WriteLine("Connection is not disconnected.");
+                continue;
+            }
+
+            isManualDisconnect = false;
+
+            await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId, shutdownCts.Token).ConfigureAwait(false);
+
+            continue;
+        }
+
+        if (text.Equals("/sync", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await messageSynchronizer.SynchronizeAsync(shutdownCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"Message synchronization failed: {exception.Message}");
+            }
+
+            continue;
         }
 
         if (string.IsNullOrWhiteSpace(text))
@@ -94,15 +155,50 @@ try
             continue;
         }
 
-        await connection.InvokeAsync("SendMessage", tournamentId, text).ConfigureAwait(false);
+        if (connection.State != HubConnectionState.Connected)
+        {
+            Console.WriteLine($"Message not sent. Current connection state: {connection.State}");
+
+            continue;
+        }
+
+        try
+        {
+            await connection.InvokeAsync("SendMessage", tournamentId, text, shutdownCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+        {
+            break;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"Message could not be sent: {exception.Message}");
+        }
     }
+}
+catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+{
+    Console.WriteLine("Shutting down...");
 }
 catch (Exception exception)
 {
     Console.WriteLine($"SignalR error: {exception.Message}");
 }
+finally
+{
+    shutdownCts.Cancel();
+}
 
-static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid tournamentId, CancellationToken cancellationToken)
+static void DisplayMessage(ChatMessageDto message)
+{
+    Console.WriteLine();
+
+    Console.WriteLine($"[{message.SentAtUtc:HH:mm:ss}] " +  $"{message.SenderDisplayName}: {message.Text}");
+
+    Console.Write("> ");
+}
+
+static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, ChatMessageSynchronizer synchronizer, Guid tournamentId, CancellationToken cancellationToken)
 {
     var retryDelays = new[]
     {
@@ -131,11 +227,6 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid to
             }
 
             await connection.InvokeAsync("JoinTournament", tournamentId, cancellationToken).ConfigureAwait(false);
-
-            Console.WriteLine("Connected successfully.");
-            Console.WriteLine($"Joined tournament: {tournamentId}");
-
-            return;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -159,9 +250,26 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, Guid to
             {
                 return;
             }
+
+            continue;
         }
+
+        Console.WriteLine("Connected successfully.");
+        Console.WriteLine($"Joined tournament: {tournamentId}");
+
+        try
+        {
+            await synchronizer.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"Message synchronization failed: {exception.Message}");
+        }
+
+        return;
     }
 }
-
-public sealed record ChatMessageDto(string Id, Guid TournamentId, Guid SenderUserId, string SenderDisplayName, string Text, DateTime SentAtUtc);
-
