@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using SportTournaments.Api.BackgroundServices;
 using SportTournaments.Api.Configuration;
 using SportTournaments.Api.ExceptionHandling;
+using SportTournaments.Api.GrpcServices;
 using SportTournaments.Application;
 using SportTournaments.Application.Common;
 using SportTournaments.Infrastructure;
@@ -35,6 +36,8 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+
+builder.Services.AddGrpc();
 
 var authenticationSection = builder.Configuration.GetSection("Authentication");
 var authority = authenticationSection["Authority"] ?? throw new InvalidOperationException("Authentication:Authority is not configured.");
@@ -72,6 +75,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+app.MapGrpcService<TournamentGrpcService>();
 
 app.MapGet(
     "/health/database",

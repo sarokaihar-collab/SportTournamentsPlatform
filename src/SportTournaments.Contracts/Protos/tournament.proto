@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package sporttournaments.tournaments.v1;
+
+option csharp_namespace = "SportTournaments.Contracts.Tournaments.V1";
+
+// Internal service for tournament-related queries.
+service TournamentService {
+
+  // Checks whether a tournament exists.
+  rpc CheckTournamentExists (
+    CheckTournamentExistsRequest
+  ) returns (
+    CheckTournamentExistsResponse
+  );
+}
+
+message CheckTournamentExistsRequest {
+  string tournament_id = 1;
+}
+
+message CheckTournamentExistsResponse {
+  bool exists = 1;
+}

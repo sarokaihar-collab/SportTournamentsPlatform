@@ -4,6 +4,8 @@ using SportTournaments.ChatService.Configuration;
 using SportTournaments.ChatService.Hubs;
 using SportTournaments.ChatService.Persistence.Indexes;
 using SportTournaments.ChatService.Persistence.Repositories;
+using SportTournaments.ChatService.Services;
+using SportTournaments.Contracts.Tournaments.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -50,6 +52,21 @@ builder.Services.AddSingleton<ChatMessageRepository>();
 builder.Services.AddSingleton<ChatMessageIndexInitializer>();
 
 builder.Services.AddSignalR();
+
+builder.Services.AddScoped<ITournamentChatAccessService, TournamentChatAccessService>();
+
+var mainApiGrpcAddress = builder.Configuration["GrpcServices:MainApi"];
+
+if (!Uri.TryCreate(mainApiGrpcAddress, UriKind.Absolute, out var mainApiUri) || (mainApiUri.Scheme != Uri.UriSchemeHttps && mainApiUri.Scheme != Uri.UriSchemeHttp))
+{
+    throw new InvalidOperationException( "GrpcServices:MainApi must be a valid HTTP or HTTPS address.");
+}
+
+builder.Services.AddGrpcClient<TournamentService.TournamentServiceClient>(
+    options =>
+    {
+        options.Address = mainApiUri;
+    });
 
 var app = builder.Build();
 
