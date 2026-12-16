@@ -79,14 +79,24 @@ connection.Closed += async error =>
 
     Console.WriteLine("Starting manual reconnection...");
 
-    await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId, shutdownCts.Token).ConfigureAwait(false);
+    try
+    {
+        await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId, shutdownCts.Token).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+    {
+        // Application is shutting down.
+    }
+    catch (Exception exception)
+    {
+        Console.WriteLine($"Failed to restore chat: {exception.Message}");
+    }
 };
 
 try
 {
     await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId,shutdownCts.Token).ConfigureAwait(false);
 
-    Console.WriteLine($"Joined tournament: {tournamentId}");
     Console.WriteLine("Enter message or /exit to quit.");
     Console.WriteLine("Commands: /disconnect, /reconnect, /sync");
 
@@ -158,7 +168,6 @@ try
         if (connection.State != HubConnectionState.Connected)
         {
             Console.WriteLine($"Message not sent. Current connection state: {connection.State}");
-
             continue;
         }
 
@@ -192,11 +201,10 @@ finally
 static void DisplayMessage(ChatMessageDto message)
 {
     Console.WriteLine();
-
     Console.WriteLine($"[{message.SentAtUtc:HH:mm:ss}] " +  $"{message.SenderDisplayName}: {message.Text}");
-
     Console.Write("> ");
 }
+
 
 static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, ChatMessageSynchronizer synchronizer, Guid tournamentId, CancellationToken cancellationToken)
 {
@@ -210,6 +218,7 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, ChatMes
 
     var attempt = 0;
 
+    // 1. Establish SignalR connection.
     while (!cancellationToken.IsCancellationRequested)
     {
         try
@@ -226,7 +235,7 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, ChatMes
                 throw new InvalidOperationException($"Unexpected connection state: {connection.State}");
             }
 
-            await connection.InvokeAsync("JoinTournament", tournamentId, cancellationToken).ConfigureAwait(false);
+            break;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -239,37 +248,35 @@ static async Task ConnectAndJoinWithRetryAsync(HubConnection connection, ChatMes
             attempt++;
 
             Console.WriteLine($"Connection attempt failed: {exception.Message}");
-
             Console.WriteLine($"Retrying in {delay.TotalSeconds} seconds...");
 
-            try
-            {
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            continue;
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
         }
+    }
 
-        Console.WriteLine("Connected successfully.");
-        Console.WriteLine($"Joined tournament: {tournamentId}");
-
-        try
-        {
-            await synchronizer.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-        catch (Exception exception)
-        {
-            Console.WriteLine($"Message synchronization failed: {exception.Message}");
-        }
-
+    if (cancellationToken.IsCancellationRequested)
+    {
         return;
+    }
+
+    // 2. Join tournament group.
+    await connection.InvokeAsync("JoinTournament", tournamentId, cancellationToken).ConfigureAwait(false);
+
+    Console.WriteLine("Connected successfully.");
+    Console.WriteLine($"Joined tournament: {tournamentId}");
+
+    // 3. Synchronize message history.
+    try
+    {
+        await synchronizer.SynchronizeAsync(cancellationToken).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+    {
+        return;
+    }
+    catch (Exception exception)
+    {
+        Console.WriteLine($"Message synchronization failed: {exception.Message}");
+        Console.WriteLine("You can retry synchronization using /sync.");
     }
 }

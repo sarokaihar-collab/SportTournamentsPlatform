@@ -7,8 +7,10 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
+	<PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="MassTransit.TestFramework" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+	<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -21,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\SportTournaments.Contracts\SportTournaments.Contracts.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.Api\SportTournaments.Api.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.NotificationService\SportTournaments.NotificationService.csproj" />
   </ItemGroup>

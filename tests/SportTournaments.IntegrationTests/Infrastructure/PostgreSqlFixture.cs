@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SportTournaments.Infrastructure.Persistence;
 
 namespace SportTournaments.IntegrationTests.Infrastructure;
@@ -6,6 +7,8 @@ namespace SportTournaments.IntegrationTests.Infrastructure;
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
     private readonly string _connectionString;
+
+    public string ConnectionString => _connectionString;
 
     public PostgreSqlFixture()
     {

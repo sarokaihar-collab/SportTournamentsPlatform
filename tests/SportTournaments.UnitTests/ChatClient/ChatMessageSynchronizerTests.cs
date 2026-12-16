@@ -281,7 +281,7 @@ public sealed class ChatMessageSynchronizerTests
     }
 
     [Fact]
-    public async Task SynchronizeAsync_RejectsInconsistentNextCursor()
+    public async Task SynchronizeAsyncRejectsInconsistentNextCursor()
     {
         // Arrange
         var message1 = CreateMessage("000000000000000000000001", 1);

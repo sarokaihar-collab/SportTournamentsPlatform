@@ -2,11 +2,12 @@ using Microsoft.AspNetCore.SignalR;
 using SportTournaments.ChatService.Contracts;
 using SportTournaments.ChatService.Persistence.Documents;
 using SportTournaments.ChatService.Persistence.Repositories;
+using SportTournaments.ChatService.Services;
+using SportTournaments.ChatService.Services.Exceptions;
 
 namespace SportTournaments.ChatService.Hubs;
 
-public sealed class ChatHub(ChatMessageRepository messageRepository)
-    : Hub<IChatClient>
+public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentChatAccessService tournamentChatAccessService) : Hub<IChatClient>
 {
     private const int _maxMessageLength = 2000;
 
@@ -18,30 +19,23 @@ public sealed class ChatHub(ChatMessageRepository messageRepository)
 
     public async Task JoinTournament(Guid tournamentId)
     {
-        if (tournamentId == Guid.Empty)
-        {
-            throw new HubException("Tournament ID cannot be empty.");
-        }
+        ValidateTournamentId(tournamentId);
+
+        await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
 
         await Groups.AddToGroupAsync(Context.ConnectionId, GetTournamentGroupName(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
     }
 
     public async Task LeaveTournament(Guid tournamentId)
     {
-        if (tournamentId == Guid.Empty)
-        {
-            throw new HubException("Tournament ID cannot be empty.");
-        }
+        ValidateTournamentId(tournamentId);
 
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, GetTournamentGroupName(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
     }
 
     public async Task SendMessage(Guid tournamentId, string text)
     {
-        if (tournamentId == Guid.Empty)
-        {
-            throw new HubException("Tournament ID cannot be empty.");
-        }
+        ValidateTournamentId(tournamentId);
 
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -55,6 +49,8 @@ public sealed class ChatHub(ChatMessageRepository messageRepository)
             throw new HubException($"Message cannot exceed {_maxMessageLength} characters.");
         }
 
+        await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
+
         var message = new ChatMessageDocument
         {
             TournamentId = tournamentId,
@@ -64,14 +60,46 @@ public sealed class ChatHub(ChatMessageRepository messageRepository)
             SentAtUtc = DateTime.UtcNow
         };
 
-        // 1. Persist message in MongoDB.
         await messageRepository.AddAsync(message, Context.ConnectionAborted).ConfigureAwait(false);
 
-        // 2. Create response DTO.
-        var messageDto = new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc);
+        var messageDto = new ChatMessageDto(
+            message.Id.ToString(),
+            message.TournamentId,
+            message.SenderUserId,
+            message.SenderDisplayName,
+            message.Text,
+            message.SentAtUtc);
 
-        // 3. Broadcast to tournament participants.
         await Clients.Group(GetTournamentGroupName(tournamentId)).ReceiveMessage(messageDto).ConfigureAwait(false);
+    }
+
+    private async Task EnsureTournamentExistsAsync(Guid tournamentId)
+    {
+        try
+        {
+            var exists = await tournamentChatAccessService.TournamentExistsAsync(tournamentId, Context.ConnectionAborted).ConfigureAwait(false);
+
+            if (!exists)
+            {
+                throw new HubException("Tournament was not found.");
+            }
+        }
+        catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TournamentChatAccessException)
+        {
+            throw new HubException("Tournament verification is temporarily unavailable. Please try again.");
+        }
+    }
+
+    private static void ValidateTournamentId(Guid tournamentId)
+    {
+        if (tournamentId == Guid.Empty)
+        {
+            throw new HubException("Tournament ID cannot be empty.");
+        }
     }
 
     private static string GetTournamentGroupName(Guid tournamentId)

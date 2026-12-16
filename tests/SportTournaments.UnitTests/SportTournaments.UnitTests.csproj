@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\SportTournaments.ChatClient\SportTournaments.ChatClient.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.Domain\SportTournaments.Domain.csproj" />
     <ProjectReference Include="..\..\src\SportTournaments.Application\SportTournaments.Application.csproj" />
+	<ProjectReference Include="..\..\src\SportTournaments.ChatService\SportTournaments.ChatService.csproj" />
   </ItemGroup>
 
 </Project>

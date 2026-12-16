@@ -48,7 +48,7 @@ builder.Services.AddSingleton<IMongoClient>(serviceProvider =>
     return new MongoClient(settings);
 });
 
-builder.Services.AddSingleton<ChatMessageRepository>();
+builder.Services.AddSingleton<IChatMessageWriter>(serviceProvider => serviceProvider.GetRequiredService<ChatMessageRepository>());
 builder.Services.AddSingleton<ChatMessageIndexInitializer>();
 
 builder.Services.AddSignalR();

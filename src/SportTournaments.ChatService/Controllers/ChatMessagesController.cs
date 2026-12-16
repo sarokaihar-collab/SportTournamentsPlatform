@@ -89,9 +89,16 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             return BadRequest("Both cursor parameters must be provided together.");
         }
 
-        if (!ObjectId.TryParse(afterId, out var cursorId))
+        ObjectId? cursorId = null;
+
+        if (hasId)
         {
-            return BadRequest("Cursor ID is invalid.");
+            if (!ObjectId.TryParse(afterId, out var parsedId))
+            {
+                return BadRequest("Cursor ID is invalid.");
+            }
+
+            cursorId = parsedId;
         }
 
         var messages = await messageRepository
