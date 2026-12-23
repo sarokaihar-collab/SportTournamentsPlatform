@@ -1,4 +1,4 @@
-﻿namespace SportTournaments.Application.Common;
+namespace SportTournaments.Application.Services.Authentication;
 
 public interface ICurrentUserService
 {

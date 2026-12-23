@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using SportTournaments.Api.Authentication;
 using SportTournaments.Api.BackgroundServices;
 using SportTournaments.Api.Configuration;
 using SportTournaments.Api.ExceptionHandling;
 using SportTournaments.Api.GrpcServices;
 using SportTournaments.Application;
-using SportTournaments.Application.Common;
+using SportTournaments.Application.Services.Authentication;
 using SportTournaments.Infrastructure;
 using SportTournaments.Infrastructure.Persistence;
 
@@ -18,10 +19,8 @@ builder.Services.AddApplicationSettings(builder.Configuration);
 builder.Services.AddHostedService<RedisOutboxBackgroundService>();
 builder.Services.AddHostedService<RabbitMqOutboxBackgroundService>();
 
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddScoped<ICurrentUserService, DevelopmentCurrentUserService>();
-}
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, KeycloakCurrentUserService>();
 
 builder.Services.AddControllers(options =>
 {

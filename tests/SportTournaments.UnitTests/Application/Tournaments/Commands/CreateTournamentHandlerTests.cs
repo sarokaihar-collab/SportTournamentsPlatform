@@ -109,6 +109,8 @@ public sealed class CreateTournamentHandlerTests
 
             return Task.FromResult<User?>(user);
         }
+
+        public Task<User> GetOrCreateByExternalIdentityAsync(User user, UserIdentity identity, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private sealed class FakeTournamentRepository : ITournamentRepository

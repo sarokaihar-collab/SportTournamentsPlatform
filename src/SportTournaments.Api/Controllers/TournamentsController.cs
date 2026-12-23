@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportTournaments.Api.Contracts.Tournaments;
-using SportTournaments.Application.Common;
+using SportTournaments.Application.Services.Authentication;
 using SportTournaments.Application.Tournaments.Commands.CreateTournament;
 using SportTournaments.Application.Tournaments.Commands.OpenTournamentRegistration;
 using SportTournaments.Application.Tournaments.Interfaces;

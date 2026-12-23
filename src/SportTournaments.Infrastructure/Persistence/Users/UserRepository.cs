@@ -18,4 +18,38 @@ public sealed class UserRepository(PlatformDbContext dbContext) : IUserRepositor
             .Join(dbContext.Users.AsNoTracking(), identity => identity.UserId, user => user.Id, (_, user) => user)
             .SingleOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<User> GetOrCreateByExternalIdentityAsync(User user, UserIdentity identity, CancellationToken cancellationToken = default)
+    {
+        var existingUser = await GetByExternalIdentityAsync(identity.Issuer, identity.Subject, cancellationToken).ConfigureAwait(false);
+
+        if (existingUser is not null)
+        {
+            return existingUser;
+        }
+
+        dbContext.Users.Add(user);
+        dbContext.UserIdentities.Add(identity);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            return user;
+        }
+        catch (DbUpdateException)
+        {
+            dbContext.Entry(user).State = EntityState.Detached;
+            dbContext.Entry(identity).State = EntityState.Detached;
+
+            var concurrentUser = await GetByExternalIdentityAsync(identity.Issuer, identity.Subject, cancellationToken).ConfigureAwait(false);
+
+            if (concurrentUser is not null)
+            {
+                return concurrentUser;
+            }
+
+            throw;
+        }
+    }
 }

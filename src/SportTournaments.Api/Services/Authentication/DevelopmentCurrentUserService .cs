@@ -1,4 +1,5 @@
-using SportTournaments.Application.Common;
+using SportTournaments.Application.Services;
+using SportTournaments.Application.Services.Authentication;
 
 namespace SportTournaments.Application.Common;
 
