@@ -2,7 +2,7 @@
 
 Учебный backend-проект платформы для организации футбольных турниров. Основной фокус проекта — проектирование и реализация серверной части на современном .NET: бизнес-логика, работа с несколькими хранилищами данных, межсервисное взаимодействие, фоновые процессы, real-time коммуникации, тестирование и эксплуатационные аспекты.
 
-> **Статус архитектуры:** документ описывает как уже реализованные части системы, так и целевое направление развития. В частности, gRPC-взаимодействие между Main API и ChatService показано на схемах как **планируемое**. На момент написания этого README gRPC-контракт и его реализация ещё не добавлены.
+> **Статус архитектуры на 23 декабря 2026:** gRPC-взаимодействие ChatService → Main API для проверки существования турнира реализовано. Keycloak подключён к Main API: JWT Bearer, локальная identity mapping и создание пользователя при первом входе проверены вручную через Postman и автоматизированными тестами. Полная аутентификация ChatService, авторизация членства в турнире и service-to-service authentication ещё не реализованы.
 
 ## Содержание
 
@@ -10,6 +10,7 @@
 - [Технологический стек](#технологический-стек)
 - [Структура solution](#структура-solution)
 - [Архитектура приложения](#архитектура-приложения)
+- [Аутентификация и локальная identity Main API](#аутентификация-и-локальная-identity-main-api)
 - [Схема взаимодействия компонентов](#схема-взаимодействия-компонентов)
 - [Ключевые архитектурные решения и trade-offs](#ключевые-архитектурные-решения-и-trade-offs)
 - [Владение данными и границы сервисов](#владение-данными-и-границы-сервисов)
@@ -37,7 +38,8 @@
 | Кэширование | Redis, `IDistributedCache` | Распределённый кэш для данных, которые допустимо повторно получить из источника |
 | Асинхронное взаимодействие | RabbitMQ, MassTransit | Доставка интеграционных событий между сервисами |
 | Real-time | SignalR | Доставка сообщений чата подключённым клиентам |
-| Внутренний RPC | gRPC / Protocol Buffers | **Запланировано:** синхронные внутренние вызовы, например проверка существования турнира из ChatService |
+| Identity / access management | Keycloak, OpenID Connect, OAuth 2.0, JWT Bearer | Аутентификация пользователей Main API и выдача токенов |
+| Внутренний RPC | gRPC / Protocol Buffers | Реализованный синхронный вызов ChatService → Main API для проверки существования турнира; проверка пользовательских прав ещё впереди |
 | Тестирование | xUnit, ASP.NET Core TestServer и тестовые инфраструктурные компоненты | Unit и integration tests |
 | Контейнеризация | Docker Compose | Локальный запуск инфраструктурных зависимостей |
 
@@ -51,7 +53,7 @@ Solution разделён на следующие проекты:
 | `SportTournaments.Application` | Use cases, команды, обработчики, запросы и интерфейсы доступа к данным/внешним зависимостям |
 | `SportTournaments.Domain` | Доменная модель, бизнес-инварианты и правила предметной области |
 | `SportTournaments.Infrastructure` | Реализации инфраструктурных интерфейсов: EF Core, PostgreSQL, Redis, Outbox и интеграции |
-| `SportTournaments.Contracts` | Контракты, которыми обмениваются компоненты и сервисы; предполагаемое место для общих интеграционных/gRPC-контрактов |
+| `SportTournaments.Contracts` | Общие транспортные контракты, включая gRPC `.proto` для взаимодействия ChatService и Main API |
 | `SportTournaments.ChatService` | Отдельный ASP.NET Core сервис чата: SignalR Hub, HTTP API истории и MongoDB persistence |
 | `SportTournaments.ChatClient` | Консольный клиент для ручной проверки SignalR, переподключения и синхронизации истории; не production UI |
 | `SportTournaments.NotificationService` | Отдельный сервис обработки уведомлений и интеграционных событий |
@@ -87,7 +89,15 @@ Main API — владелец основной бизнес-логики пла�
 - использование Redis для кэширования там, где это оправдано;
 - публикация интеграционных событий через Outbox и RabbitMQ.
 
-В текущей реализации среди основных сценариев есть создание турнира, получение списка/деталей и открытие регистрации.
+В текущей реализации среди основных сценариев есть создание турнира, получение списка/деталей и открытие регистрации. Main API также выступает gRPC server для внутренних запросов ChatService и владеет локальными пользовательскими сущностями `User` и `UserIdentity`. Аутентификация HTTP-запросов выполняется через Keycloak JWT Bearer; локальный `User.Id` используется в бизнес-модели.
+
+### Аутентификация и локальная identity Main API
+
+Main API использует Keycloak Realm `sports-tournament` как доверенный OpenID Provider. JWT Bearer настроен с `Authority = http://localhost:8080/realms/sports-tournament` и `Audience = sports-tournament-api` для локального Development; HTTPS обязателен вне Development. Web client `sports-tournament-web` получает user access token через Authorization Code Flow + PKCE, а audience mapper добавляет API client в `aud`.
+
+В PostgreSQL локальный `User` отделён от внешней учётной записи Keycloak. `UserIdentity` связывает внутренний `User.Id` с `(Issuer, Subject)` из проверенной identity. При первом аутентифицированном запросе `KeycloakCurrentUserService` создаёт обе записи; дальнейшие запросы используют внутренний ID. Уникальный индекс `(Issuer, Subject)` защищает от дублирования при конкурентном первом входе.
+
+Это реализует аутентификацию и локальную идентификацию для Main API, но не заменяет авторизацию на уровне конкретного турнира. Решение о доступе к турниру должно учитывать бизнес-связи и роли в Main API.
 
 ### Domain и Application
 
@@ -130,7 +140,7 @@ NotificationService — отдельный потребитель асинхро
 
 ## Схема взаимодействия компонентов
 
-На схеме сплошные связи обозначают уже используемые механизмы взаимодействия. Пунктирная связь Main API ↔ ChatService через gRPC — **целевое решение, которое ещё предстоит реализовать**.
+На схеме сплошные связи обозначают реализованные механизмы взаимодействия. gRPC между ChatService и Main API уже используется для проверки существования турнира. Проверка membership/permissions пользователя и защита service-to-service канала остаются следующими задачами безопасности.
 
 ```mermaid
 flowchart LR
@@ -168,8 +178,11 @@ flowchart LR
     Redis[("Redis")]
     MongoDB[("MongoDB")]
     RabbitMQ[("RabbitMQ")]
+    Keycloak["Keycloak Realm: sports-tournament"]
 
-    WebClient -->|"REST"| Api
+    WebClient -->|"OIDC Authorization Code + PKCE"| Keycloak
+    WebClient -->|"REST + Bearer access token"| Api
+    Api <-->|"OIDC discovery / JWKS"| Keycloak
     WebClient -->|"SignalR"| Hub
     ChatClient -->|"SignalR"| Hub
     ChatClient -->|"HTTP history / sync"| History
@@ -180,7 +193,7 @@ flowchart LR
     RabbitMQ --> Consumer
     ChatPersistence --> MongoDB
 
-    Chat -.->|"gRPC: tournament existence / access queries\nPLANNED"| Api
+    Chat -->|"gRPC: CheckTournamentExists (implemented)"| Api
 ```
 
 ### Типы взаимодействия и когда они используются
@@ -188,7 +201,7 @@ flowchart LR
 | Механизм | Модель взаимодействия | Пример в проекте |
 |---|---|---|
 | REST / HTTP + JSON | Синхронный request/response, удобный для внешних клиентов | Web Client → Main API; ChatClient → ChatService history API |
-| gRPC + Protobuf | Планируемый синхронный типизированный RPC между backend-сервисами | ChatService → Main API: проверить существование турнира; позднее — запросить данные/права доступа |
+| gRPC + Protobuf | Реализованный синхронный типизированный RPC между backend-сервисами | ChatService → Main API: `CheckTournamentExists`; далее контракт будет расширен проверкой доступа пользователя |
 | RabbitMQ + MassTransit | Асинхронная доставка сообщений и событий | Main API → NotificationService |
 | SignalR | Двустороннее real-time соединение с клиентами | ChatService → участники группы турнира |
 
@@ -236,7 +249,7 @@ flowchart LR
 
 **Цена:** дополнительные `.proto`-контракты и генерация, необходимость согласовывать совместимость, более требовательная настройка HTTP/2/TLS и менее простая ручная отладка.
 
-**Статус:** решение принято, реализация взаимодействия ChatService → Main API ещё не выполнена. До появления gRPC не следует считать пунктирную связь на схеме действующей.
+**Статус:** контракт `TournamentService.CheckTournamentExists` реализован в Contracts, серверная реализация — в Main API, typed client и adapter — в ChatService. Текущий контракт подтверждает только существование турнира; он не подтверждает права конкретного пользователя.
 
 ### 6. RabbitMQ для асинхронных интеграционных событий
 
@@ -305,7 +318,7 @@ flowchart LR
 | Кэшируемые значения | Сервис, владеющий исходными данными | Redis | Производные/временные данные, не источник истины |
 | Интеграционные события | Публикующий сервис / broker contract | Outbox + RabbitMQ | Контракты должны быть версионируемыми |
 
-Сервисы не должны напрямую читать или изменять таблицы базы данных другого сервиса. Для синхронного запроса используется API-контракт (целевой вариант для внутренних вызовов — gRPC), для асинхронного обмена — интеграционные события через брокер.
+Сервисы не должны напрямую читать или изменять таблицы базы данных другого сервиса. Для синхронного запроса используется API-контракт (внутренний gRPC уже применяется для проверки существования турнира), для асинхронного обмена — интеграционные события через брокер.
 
 ## Надёжность и обработка ошибок
 
@@ -319,18 +332,34 @@ flowchart LR
 
 ## Безопасность и известные ограничения
 
-**Текущая реализация ChatService не является production-secure по части идентификации и авторизации участников чата.** Это важно учитывать при расширении функциональности.
+### Main API — аутентификация реализована
 
-- В `ChatHub` временно используется фиксированный development user ID и имя `Development User`.
-- Вступление в SignalR group само по себе не подтверждает право пользователя читать чат турнира.
-- На текущем этапе нет полноценной проверки членства пользователя в турнире перед `JoinTournament` и `SendMessage`.
-- Запланированная проверка существования турнира через gRPC не заменяет проверку личности и прав пользователя.
-- Keycloak и полная интеграция аутентификации отложены. До их возвращения нельзя считать передаваемый клиентом UserId достоверной идентичностью.
-- В целевой реализации внутренний gRPC endpoint должен быть доступен только доверенным сервисам и защищён подходящим механизмом service-to-service authentication; TLS защищает транспорт, но сам по себе не определяет полномочия вызывающего сервиса.
-- Секреты и пароли не должны попадать в Git. Для локальной разработки используются `.env` (исключённый из Git) и User Secrets там, где это предусмотрено проектом.
-- Не следует возвращать клиентам внутренние exception messages, stack traces, connection strings или секреты. Внешние ошибки должны иметь контролируемый формат.
+- Keycloak 26.8.1 запущен локально в Docker и использует отдельную PostgreSQL database `keycloak` и отдельную роль `keycloak_user`.
+- Realm: `sports-tournament`.
+- Backend/resource audience: `sports-tournament-api`.
+- Browser/Postman OIDC client: `sports-tournament-web` (Public Client, Standard Flow, PKCE required).
+- Client Scope `sports-tournament-api-audience` с Audience mapper подключён к web client как Default.
+- Main API использует JwtBearer с Authority Realm и Audience `sports-tournament-api`; local Development разрешает HTTP metadata, production configuration должна требовать HTTPS.
+- `UserIdentity` связывает `(Issuer, Subject)` Keycloak с локальным `User.Id`; первый вход создаёт локальные записи.
+- Unit tests, PostgreSQL concurrency integration test и ручной POST через Postman подтвердили основной сценарий.
 
-Перед production-развёртыванием необходимы как минимум аутентификация, авторизация на уровне турнира, защищённые межсервисные каналы, rate limiting, аудит важных операций, управление секретами, health checks, мониторинг и стратегия резервного копирования.
+### ChatService и авторизация — ещё не завершены
+
+- ChatService пока не настроен на проверку JWT от Keycloak; в ChatHub всё ещё используется фиксированный development sender identity.
+- Проверка существования турнира через gRPC не доказывает, что пользователь является участником турнира или имеет право читать/отправлять сообщения.
+- Нужно защищать `JoinTournament`, HTTP history/read и `SendMessage`; SignalR group — механизм маршрутизации, а не authorization boundary.
+- Нужно расширить gRPC контракт для проверки user-to-tournament access и защитить gRPC service-to-service authentication (service identity/credentials или mTLS).
+- Нужно определить передачу access token в SignalR WebSocket (query `access_token` должна обрабатываться только для hub path, а не глобально для всех endpoint).
+- Нельзя доверять `UserId`, который клиент присылает в body/query/message payload; identity извлекается на сервере из проверенного principal.
+
+### Общие требования
+
+- Не объединять внешние учётные записи только по совпадению Email; основной внешний ключ — `(Issuer, Subject)`.
+- Не отправлять ID Token в API вместо Access Token.
+- Не отключать проверку JWT signature, issuer, audience или expiration ради локального прохождения запроса.
+- Не помещать пароли, client secrets, connection strings и токены в Git, логи, README или handoff.
+- Не возвращать клиентам внутренние exception messages, stack traces или connection strings.
+- Перед production необходимы HTTPS, безопасное управление секретами, авторизация по ресурсам, service-to-service authentication, rate limiting, аудит важных действий, health checks, observability и backup/restore.
 
 ## Локальная инфраструктура
 
@@ -343,8 +372,9 @@ flowchart LR
 | RabbitMQ | `127.0.0.1:5672` | AMQP endpoint |
 | RabbitMQ Management UI | `http://localhost:15672` | Управление и просмотр очередей |
 | MongoDB | `127.0.0.1:27017` | База ChatService |
+| Keycloak | `127.0.0.1:8080` | OIDC provider для локальной аутентификации Main API |
 
-Основные известные имена баз данных: `sports_tournament` для основной платформы, `sports_tournament_chat` для чата и `sport_tournaments_notification_service` для NotificationService.
+Основные известные имена баз данных: `sports_tournament` для основной платформы, `sports_tournament_chat` для чата, `sport_tournaments_notification_service` для NotificationService и `keycloak` для Keycloak. Для IntegrationTests используется отдельная `sports_tournament_integration_tests`.
 
 Фактические настройки подключения и переменные окружения следует проверять в `docker-compose.yml`, `.env`, `appsettings*.json` и User Secrets соответствующего проекта. Не добавляйте реальные пароли в README или другие файлы репозитория.
 
@@ -380,28 +410,77 @@ dotnet test .\tests\SportTournaments.IntegrationTests\SportTournaments.Integrati
 ### Реализовано или проверено
 
 - Основной API и разделение Domain / Application / Infrastructure.
-- PostgreSQL и EF Core для основных бизнес-данных.
-- Redis как распределённый кэш.
+- PostgreSQL и EF Core для основных бизнес-данных; Redis как distributed cache.
 - Outbox и асинхронная интеграция с RabbitMQ / NotificationService.
-- Отдельный ChatService с MongoDB persistence.
-- SignalR-группы для чатов турниров.
-- HTTP API для cursor-based чтения истории сообщений.
-- SignalR automatic reconnect, повторное вступление в группу и ручное восстановление соединения в консольном ChatClient.
-- Синхронизация пропущенных сообщений из MongoDB через HTTP API.
-- `ChatMessageSynchronizer` вынесен в отдельный класс; для него добавлены Unit Tests на пагинацию, курсор, дедупликацию, конкурирующие вызовы, retry и cancellation.
-- Unit Tests, IntegrationTests и Release Build проверялись после текущих изменений.
+- Отдельный ChatService с MongoDB persistence, SignalR и HTTP API для cursor-based истории.
+- SignalR automatic reconnect, повторное вступление в группу и синхронизация пропущенных сообщений в ChatClient.
+- gRPC контракт `TournamentService.CheckTournamentExists`, Main API gRPC server и ChatService typed client/adapter.
+- `TournamentChatAccessService` и проверки существования турнира из ChatHub.
+- Keycloak 26.8.1, Realm `sports-tournament`, clients `sports-tournament-api` и `sports-tournament-web`, audience mapper.
+- Main API JWT Bearer validation с Authority/Audience от Keycloak.
+- `User` и `UserIdentity`, уникальные индексы, `KeycloakCurrentUserService` и создание локальной identity при первом входе.
+- Unit tests для CurrentUserService и Integration Test конкурентного `GetOrCreateByExternalIdentityAsync` на двух независимых PostgreSQL DbContext.
+- Ручная проверка через Postman: GET API с access token возвращает 200; POST создаёт турнир и записи в `users` и `user_identities`.
+- Пользователь подтвердил полный зелёный прогон UnitTests и IntegrationTests на 23 декабря 2026.
 
-### Запланировано
+### Согласованная дорожная карта
 
-1. Добавить gRPC-контракт и серверный endpoint в Main API для проверки существования турнира.
-2. Подключить типизированный gRPC-клиент в ChatService и использовать его из `ChatHub`.
-3. Добавить проверку членства пользователя в турнире после возвращения полноценной аутентификации.
-4. Вернуться к Keycloak и завершить модель идентификации/авторизации.
-5. Персистентно хранить позицию синхронизации истории для клиентских приложений, если это потребуется продуктовым UX.
-6. Рассмотреть idempotency key для отправки сообщений и более строгую обработку неопределённого результата при потере соединения.
-7. Добавлять health checks, rate limiting, observability, production secrets management и deployment automation по мере перехода к production-сценариям.
-8. Развивать клиентские приложения: React + TypeScript для Web; потенциально React Native + Expo для Mobile.
+#### Этап 1. Безопасность и идентификация — текущий
 
+Уже выполнено для Main API: Keycloak/JWT, `UserIdentity`, реальный `CurrentUserService`, автоматическое создание локального пользователя. Осталось:
+1. Перевести ChatService на JWT authentication и реальную sender identity.
+2. Реализовать авторизацию на уровне турнира для join, чтения истории и отправки сообщений.
+3. Расширить gRPC contract для проверки прав конкретного пользователя, а не только существования турнира.
+4. Защитить gRPC service-to-service authentication и ограничить доступ к внутренним endpoints.
+
+#### Этап 2. Урезанная надёжность чата
+
+- IdempotencyKey при отправке сообщений.
+- Обработка неопределённого результата: MongoDB сохранила сообщение, но клиент не получил подтверждение; реализация поверх idempotency key.
+
+#### Этап 3. Бизнес-функциональность турниров
+
+- Match entity, Round Robin fixture generation (один круг), lifecycle и запись результата.
+- Arena catalog CRUD и привязка турниров/матчей к аренам.
+- Повторная оценка ограничения manager-to-one-team.
+
+#### Этап 4. Production readiness (выбранный scope: задачи 20, 21, 22, 23, 25, 26)
+
+- Health Checks для PostgreSQL/MongoDB/Redis/RabbitMQ; liveness/readiness.
+- OpenTelemetry tracing, metrics и correlation IDs.
+- Rate Limiting для API и Hub.
+- GitHub Actions IntegrationTests с PostgreSQL/MongoDB services.
+- Production-oriented Dockerfiles и Compose profile для backend services.
+- Production secrets management и DB backup/restore.
+
+Architecture dependency tests (24) и load tests (27) пока в backlog.
+
+#### Этап 5. Клиентские приложения
+
+- React + TypeScript Web.
+- Общие TS API client/contracts/validation/platform utilities.
+- React Native + Expo Mobile.
+- SignalR chat integration.
+
+#### Этап 6. Дополнительные задачи текущего scope
+
+- Тесты конкурентной регистрации команд (capacity/waitlist consistency, transactions/concurrency).
+- Централизованная обработка ошибок и propagation correlation ID между сервисами; рекомендуется поднять ближе к инфраструктурному этапу.
+- Business metrics: турниры, регистрации, сообщения, processing errors/latencies.
+
+### Отложенный backlog
+
+- Полный E2E тест с двумя полноценными сервисами, PostgreSQL и MongoDB.
+- MongoDB repository integration tests.
+- Persist ChatMessageSynchronizer cursor между перезапусками клиента.
+- NotificationService retry/dead-letter/replay/idempotency/failure tests.
+- Architecture dependency tests (24).
+- Load tests для API/gRPC/SignalR/history (27).
+- REST API versioning and compatibility (33).
+- Дополнительные Outbox failure scenarios: RabbitMQ outages, replay, stuck messages (34).
+- Автоматическая `.proto` compatibility check (36).
+
+Пункты backlog отложены, но не отменены.
 ---
 
 ## Принципы развития проекта
