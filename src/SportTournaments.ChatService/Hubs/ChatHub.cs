@@ -1,25 +1,25 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SportTournaments.ChatService.Contracts;
+using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Persistence.Documents;
 using SportTournaments.ChatService.Persistence.Repositories;
 using SportTournaments.ChatService.Services;
-using SportTournaments.ChatService.Services.Exceptions;
 
 namespace SportTournaments.ChatService.Hubs;
 
+[Authorize]
 public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentChatAccessService tournamentChatAccessService) : Hub<IChatClient>
 {
     private const int _maxMessageLength = 2000;
 
-    // Temporary development identity.
-    // Will be replaced with authenticated user context later.
-    private static readonly Guid _developmentUserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-
-    private const string _developmentUserDisplayName = "Development User";
+    private static readonly object _resolvedChatUserKey = new();
 
     public async Task JoinTournament(Guid tournamentId)
     {
         ValidateTournamentId(tournamentId);
+
+        await GetCurrentUserAsync().ConfigureAwait(false);
 
         await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
 
@@ -49,26 +49,22 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
             throw new HubException($"Message cannot exceed {_maxMessageLength} characters.");
         }
 
+        var currentUser = await GetCurrentUserAsync().ConfigureAwait(false);
+
         await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
 
         var message = new ChatMessageDocument
         {
             TournamentId = tournamentId,
-            SenderUserId = _developmentUserId,
-            SenderDisplayName = _developmentUserDisplayName,
+            SenderUserId = currentUser.UserId,
+            SenderDisplayName = currentUser.DisplayName,
             Text = normalizedText,
             SentAtUtc = DateTime.UtcNow
         };
 
         await messageRepository.AddAsync(message, Context.ConnectionAborted).ConfigureAwait(false);
 
-        var messageDto = new ChatMessageDto(
-            message.Id.ToString(),
-            message.TournamentId,
-            message.SenderUserId,
-            message.SenderDisplayName,
-            message.Text,
-            message.SentAtUtc);
+        var messageDto = new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc);
 
         await Clients.Group(GetTournamentGroupName(tournamentId)).ReceiveMessage(messageDto).ConfigureAwait(false);
     }
@@ -105,5 +101,50 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
     private static string GetTournamentGroupName(Guid tournamentId)
     {
         return $"tournament:{tournamentId:N}";
+    }
+
+    private async Task<ResolvedChatUser> GetCurrentUserAsync()
+    {
+        if (Context.Items.TryGetValue(_resolvedChatUserKey, out var cachedUser) && cachedUser is ResolvedChatUser resolvedCachedUser)
+        {
+            return resolvedCachedUser;
+        }
+
+        var principal = Context.User;
+
+        if (principal?.Identity?.IsAuthenticated != true)
+        {
+            throw new HubException("Authentication is required.");
+        }
+
+        var issuer = principal.FindFirst("iss")?.Value;
+        var subject = principal.FindFirst("sub")?.Value;
+
+        if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(subject))
+        {
+            throw new HubException("Authenticated user identity is incomplete.");
+        }
+
+        try
+        {
+            var user = await tournamentChatAccessService.ResolveUserIdentityAsync(issuer, subject, Context.ConnectionAborted).ConfigureAwait(false);
+
+            if (user is null)
+            {
+                throw new HubException("Your account is not registered in the platform.");
+            }
+
+            Context.Items[_resolvedChatUserKey] = user;
+
+            return user;
+        }
+        catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TournamentChatAccessException)
+        {
+            throw new HubException("User identity verification is temporarily unavailable. Please try again.");
+        }
     }
 }

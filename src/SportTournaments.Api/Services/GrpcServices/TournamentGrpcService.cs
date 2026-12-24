@@ -1,10 +1,10 @@
 using Grpc.Core;
+using SportTournaments.Application.Repositories;
 using SportTournaments.Application.Tournaments.Interfaces;
 using SportTournaments.Contracts.Tournaments.V1;
 
-namespace SportTournaments.Api.GrpcServices;
-
-public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDetailsQuery) : TournamentService.TournamentServiceBase
+public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDetailsQuery, IUserRepository userRepository, IConfiguration configuration)
+    : TournamentService.TournamentServiceBase
 {
     public override async Task<CheckTournamentExistsResponse> CheckTournamentExists(CheckTournamentExistsRequest request, ServerCallContext context)
     {
@@ -18,6 +18,43 @@ public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDeta
         return new CheckTournamentExistsResponse
         {
             Exists = tournament is not null
+        };
+    }
+
+    public override async Task<ResolveUserIdentityResponse> ResolveUserIdentity(ResolveUserIdentityRequest request, ServerCallContext context)
+    {
+        if (string.IsNullOrWhiteSpace(request.Issuer) || request.Issuer.Length > 500)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Issuer is invalid."));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Subject) || request.Subject.Length > 255)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Subject is invalid."));
+        }
+
+        var expectedIssuer = configuration["Authentication:Authority"] ?? throw new InvalidOperationException("Authentication:Authority is not configured.");
+
+        if (!string.Equals(request.Issuer, expectedIssuer, StringComparison.Ordinal))
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Issuer is not allowed."));
+        }
+
+        var user = await userRepository.GetByExternalIdentityAsync(request.Issuer, request.Subject, context.CancellationToken).ConfigureAwait(false);
+
+        if (user is null)
+        {
+            return new ResolveUserIdentityResponse
+            {
+                Found = false
+            };
+        }
+
+        return new ResolveUserIdentityResponse
+        {
+            Found = true,
+            UserId = user.Id.ToString("D"),
+            DisplayName = user.DisplayName
         };
     }
 }

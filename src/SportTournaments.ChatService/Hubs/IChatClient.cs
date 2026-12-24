@@ -1,4 +1,4 @@
-﻿using SportTournaments.ChatService.Contracts;
+using SportTournaments.ChatService.Contracts;
 
 namespace SportTournaments.ChatService.Hubs;
 

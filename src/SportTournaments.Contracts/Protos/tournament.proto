@@ -13,6 +13,13 @@ service TournamentService {
   ) returns (
     CheckTournamentExistsResponse
   );
+
+  // Resolves a local user by external identity.
+  rpc ResolveUserIdentity (
+    ResolveUserIdentityRequest
+  ) returns (
+    ResolveUserIdentityResponse
+  );
 }
 
 message CheckTournamentExistsRequest {
@@ -21,4 +28,15 @@ message CheckTournamentExistsRequest {
 
 message CheckTournamentExistsResponse {
   bool exists = 1;
+}
+
+message ResolveUserIdentityRequest {
+  string issuer = 1;
+  string subject = 2;
+}
+
+message ResolveUserIdentityResponse {
+  bool found = 1;
+  string user_id = 2;
+  string display_name = 3;
 }

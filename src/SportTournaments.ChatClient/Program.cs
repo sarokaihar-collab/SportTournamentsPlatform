@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.SignalR.Client;
 using SportTournaments.ChatClient.Contracts;
 using SportTournaments.ChatClient.Services;
@@ -17,15 +18,26 @@ Console.CancelKeyPress += (_, eventArgs) =>
     shutdownCts.Cancel();
 };
 
+var accessToken = Environment.GetEnvironmentVariable("SPORTS_TOURNAMENT_ACCESS_TOKEN");
+if (string.IsNullOrWhiteSpace(accessToken))
+{
+    throw new InvalidOperationException("SPORTS_TOURNAMENT_ACCESS_TOKEN is not configured.");
+}
+
 using var httpClient = new HttpClient
 {
     BaseAddress = new Uri("https://localhost:7060")
 };
 
+httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
 using var messageSynchronizer = new ChatMessageSynchronizer(httpClient, tournamentId, syncPageSize, DisplayMessage);
 
 await using var connection = new HubConnectionBuilder()
-    .WithUrl(hubUrl)
+    .WithUrl(hubUrl, options =>
+    {
+        options.AccessTokenProvider = () => Task.FromResult<string?>(accessToken);
+    })
     .WithAutomaticReconnect()
     .Build();
 

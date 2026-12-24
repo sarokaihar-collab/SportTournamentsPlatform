@@ -1,6 +1,7 @@
 using Grpc.Core;
+using Microsoft.Extensions.Logging.Abstractions;
+using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Services;
-using SportTournaments.ChatService.Services.Exceptions;
 using SportTournaments.Contracts.Tournaments.V1;
 
 namespace SportTournaments.UnitTests.ChatService;
@@ -20,14 +21,13 @@ public sealed class TournamentChatAccessServiceTests
         var client = new StubTournamentServiceClient((request, _) =>
         {
             capturedRequest = request;
-
             return CreateCall(new CheckTournamentExistsResponse
             {
                 Exists = exists
             });
         });
 
-        var service = new TournamentChatAccessService(client);
+        var service = new TournamentChatAccessService(client, null);
 
         // Act
         var result = await service.TournamentExistsAsync(_tournamentId, CancellationToken.None);
@@ -45,7 +45,7 @@ public sealed class TournamentChatAccessServiceTests
         // Arrange
         var client = new StubTournamentServiceClient((_, _) => throw new InvalidOperationException("gRPC must not be called."));
 
-        var service = new TournamentChatAccessService(client);
+        var service = new TournamentChatAccessService(client, null);
 
         // Act
         var exception = await Assert.ThrowsAsync<ArgumentException>(() => service.TournamentExistsAsync(Guid.Empty, CancellationToken.None));
@@ -61,10 +61,9 @@ public sealed class TournamentChatAccessServiceTests
         // Arrange
         var grpcException = new RpcException(new Status(StatusCode.Unavailable, "Main API unavailable."));
 
-        var client = new StubTournamentServiceClient((_, _) =>
-            throw grpcException);
+        var client = new StubTournamentServiceClient((_, _) => throw grpcException);
 
-        var service = new TournamentChatAccessService(client);
+        var service = new TournamentChatAccessService(client, NullLogger<TournamentChatAccessService>.Instance);
 
         // Act
         var exception = await Assert.ThrowsAsync<TournamentChatAccessException>(() => service.TournamentExistsAsync(_tournamentId, CancellationToken.None));
@@ -85,11 +84,10 @@ public sealed class TournamentChatAccessServiceTests
         var client = new StubTournamentServiceClient((_, cancellationToken) =>
         {
             Assert.True(cancellationToken.IsCancellationRequested);
-
             throw new RpcException( new Status(StatusCode.Cancelled, "Request cancelled."));
         });
 
-        var service = new TournamentChatAccessService(client);
+        var service = new TournamentChatAccessService(client, null);
 
         // Act
         var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => service.TournamentExistsAsync(_tournamentId, cancellationTokenSource.Token));

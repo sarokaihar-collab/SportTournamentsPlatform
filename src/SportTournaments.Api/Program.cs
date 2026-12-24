@@ -3,7 +3,6 @@ using SportTournaments.Api.Authentication;
 using SportTournaments.Api.BackgroundServices;
 using SportTournaments.Api.Configuration;
 using SportTournaments.Api.ExceptionHandling;
-using SportTournaments.Api.GrpcServices;
 using SportTournaments.Application;
 using SportTournaments.Application.Services.Authentication;
 using SportTournaments.Infrastructure;
@@ -53,7 +52,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("ChatServiceOnly", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.RequireClaim("azp", "sports-tournament-chat-service");
+    });
+});
 
 var app = builder.Build();
 
@@ -75,7 +81,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapGrpcService<TournamentGrpcService>();
+app.MapGrpcService<TournamentGrpcService>().RequireAuthorization("ChatServiceOnly");
 
 app.MapGet(
     "/health/database",

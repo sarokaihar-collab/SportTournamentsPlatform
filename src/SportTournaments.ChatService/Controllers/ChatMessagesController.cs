@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using SportTournaments.ChatService.Contracts;
@@ -5,6 +6,7 @@ using SportTournaments.ChatService.Persistence.Repositories;
 
 namespace SportTournaments.ChatService.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/tournaments/{tournamentId:guid}/messages")]
 public sealed class ChatMessagesController(ChatMessageRepository messageRepository) : ControllerBase
