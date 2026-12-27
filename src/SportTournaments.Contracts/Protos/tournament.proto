@@ -20,6 +20,13 @@ service TournamentService {
   ) returns (
     ResolveUserIdentityResponse
   );
+
+    // Checks whether a user can access a tournament chat.
+  rpc CheckTournamentUserAccess (
+    CheckTournamentUserAccessRequest
+  ) returns (
+    CheckTournamentUserAccessResponse
+  );
 }
 
 message CheckTournamentExistsRequest {
@@ -39,4 +46,13 @@ message ResolveUserIdentityResponse {
   bool found = 1;
   string user_id = 2;
   string display_name = 3;
+}
+
+message CheckTournamentUserAccessRequest {
+  string tournament_id = 1;
+  string user_id = 2;
+}
+
+message CheckTournamentUserAccessResponse {
+  bool allowed = 1;
 }

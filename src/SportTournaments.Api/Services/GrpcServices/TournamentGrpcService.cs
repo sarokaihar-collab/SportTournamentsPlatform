@@ -3,7 +3,7 @@ using SportTournaments.Application.Repositories;
 using SportTournaments.Application.Tournaments.Interfaces;
 using SportTournaments.Contracts.Tournaments.V1;
 
-public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDetailsQuery, IUserRepository userRepository, IConfiguration configuration)
+public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDetailsQuery, IUserRepository userRepository, IConfiguration configuration, ITournamentChatAccessQuery tournamentChatAccessQuery)
     : TournamentService.TournamentServiceBase
 {
     public override async Task<CheckTournamentExistsResponse> CheckTournamentExists(CheckTournamentExistsRequest request, ServerCallContext context)
@@ -55,6 +55,26 @@ public sealed class TournamentGrpcService(ITournamentDetailsQuery tournamentDeta
             Found = true,
             UserId = user.Id.ToString("D"),
             DisplayName = user.DisplayName
+        };
+    }
+
+    public override async Task<CheckTournamentUserAccessResponse> CheckTournamentUserAccess(CheckTournamentUserAccessRequest request, ServerCallContext context)
+    {
+        if (!Guid.TryParse(request.TournamentId, out var tournamentId) || tournamentId == Guid.Empty)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Tournament ID must be a valid non-empty GUID."));
+        }
+
+        if (!Guid.TryParse(request.UserId, out var userId) || userId == Guid.Empty)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "User ID must be a valid non-empty GUID."));
+        }
+
+        var allowed = await tournamentChatAccessQuery.CanAccessAsync(tournamentId, userId, context.CancellationToken).ConfigureAwait(false);
+
+        return new CheckTournamentUserAccessResponse
+        {
+            Allowed = allowed
         };
     }
 }

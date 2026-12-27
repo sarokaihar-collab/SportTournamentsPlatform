@@ -9,7 +9,7 @@ using SportTournaments.ChatService.Services;
 namespace SportTournaments.ChatService.Hubs;
 
 [Authorize]
-public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentChatAccessService tournamentChatAccessService) : Hub<IChatClient>
+public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentChatAccessService tournamentChatAccessService, TournamentChatConnectionTracker connectionTracker) : Hub<IChatClient>
 {
     private const int _maxMessageLength = 2000;
 
@@ -19,18 +19,22 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
     {
         ValidateTournamentId(tournamentId);
 
-        await GetCurrentUserAsync().ConfigureAwait(false);
+        var currentUser = await GetCurrentUserAsync().ConfigureAwait(false);
 
-        await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
+        await EnsureTournamentAccessAsync(tournamentId,currentUser.UserId).ConfigureAwait(false);
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, GetTournamentGroupName(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
+        await Groups.AddToGroupAsync(Context.ConnectionId, TournamentChatGroupNames.ForTournament(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
+
+        connectionTracker.Add(Context.ConnectionId, tournamentId, currentUser.UserId);
     }
 
     public async Task LeaveTournament(Guid tournamentId)
     {
         ValidateTournamentId(tournamentId);
 
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, GetTournamentGroupName(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, TournamentChatGroupNames.ForTournament(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
+
+        connectionTracker.Remove(Context.ConnectionId, tournamentId);
     }
 
     public async Task SendMessage(Guid tournamentId, string text)
@@ -51,7 +55,7 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
 
         var currentUser = await GetCurrentUserAsync().ConfigureAwait(false);
 
-        await EnsureTournamentExistsAsync(tournamentId).ConfigureAwait(false);
+        await EnsureTournamentAccessAsync(tournamentId, currentUser.UserId).ConfigureAwait(false);
 
         var message = new ChatMessageDocument
         {
@@ -66,18 +70,17 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
 
         var messageDto = new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc);
 
-        await Clients.Group(GetTournamentGroupName(tournamentId)).ReceiveMessage(messageDto).ConfigureAwait(false);
+        await Clients.Group(TournamentChatGroupNames.ForTournament(tournamentId)).ReceiveMessage(messageDto).ConfigureAwait(false);
     }
 
-    private async Task EnsureTournamentExistsAsync(Guid tournamentId)
+    private async Task EnsureTournamentAccessAsync(Guid tournamentId, Guid userId)
     {
         try
         {
-            var exists = await tournamentChatAccessService.TournamentExistsAsync(tournamentId, Context.ConnectionAborted).ConfigureAwait(false);
-
-            if (!exists)
+            var allowed = await tournamentChatAccessService.CheckTournamentUserAccessAsync(tournamentId, userId, Context.ConnectionAborted).ConfigureAwait(false);
+            if (!allowed)
             {
-                throw new HubException("Tournament was not found.");
+                throw new HubException("You do not have access to this tournament chat.");
             }
         }
         catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
@@ -86,7 +89,7 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         }
         catch (TournamentChatAccessException)
         {
-            throw new HubException("Tournament verification is temporarily unavailable. Please try again.");
+            throw new HubException("Tournament access verification is temporarily unavailable. Please try again.");
         }
     }
 
@@ -96,11 +99,6 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         {
             throw new HubException("Tournament ID cannot be empty.");
         }
-    }
-
-    private static string GetTournamentGroupName(Guid tournamentId)
-    {
-        return $"tournament:{tournamentId:N}";
     }
 
     private async Task<ResolvedChatUser> GetCurrentUserAsync()
@@ -146,5 +144,12 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         {
             throw new HubException("User identity verification is temporarily unavailable. Please try again.");
         }
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        connectionTracker.RemoveConnection(Context.ConnectionId);
+
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 }

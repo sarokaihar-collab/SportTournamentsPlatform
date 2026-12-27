@@ -4,7 +4,7 @@ using SportTournaments.ChatService.Persistence.Documents;
 
 namespace SportTournaments.ChatService.Persistence.Repositories;
 
-public sealed class ChatMessageRepository : IChatMessageWriter
+public sealed class ChatMessageRepository : IChatMessageWriter, IChatMessageReader
 {
     private const string _collectionName = "chat_messages";
     private const int _maxPageSize = 100;

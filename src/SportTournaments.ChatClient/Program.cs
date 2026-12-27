@@ -6,7 +6,7 @@ using SportTournaments.ChatClient.Services;
 const string hubUrl = "https://localhost:7060/hubs/chat";
 const int syncPageSize = 50;
 
-var tournamentId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+var tournamentId = Guid.Parse("8371deb7-96ec-4298-b252-11ee1c846131");
 
 using var shutdownCts = new CancellationTokenSource();
 

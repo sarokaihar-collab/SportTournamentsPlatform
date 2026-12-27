@@ -33,7 +33,8 @@ public sealed class TournamentGrpcServiceTests(PostgreSqlFixture postgresFixture
                 new CheckTournamentExistsRequest
                 {
                     TournamentId = seededTournament.TournamentId.ToString("D")
-                }).ResponseAsync;
+                },
+                headers: CreateChatServiceMetadata()).ResponseAsync;
 
             Assert.True(response.Exists);
         }
@@ -61,7 +62,8 @@ public sealed class TournamentGrpcServiceTests(PostgreSqlFixture postgresFixture
             new CheckTournamentExistsRequest
             {
                 TournamentId = Guid.NewGuid().ToString("D")
-            }).ResponseAsync;
+            },
+            headers: CreateChatServiceMetadata()).ResponseAsync;
 
         Assert.False(response.Exists);
     }
@@ -90,11 +92,70 @@ public sealed class TournamentGrpcServiceTests(PostgreSqlFixture postgresFixture
                     new CheckTournamentExistsRequest
                     {
                         TournamentId = tournamentId
-                    }).ResponseAsync.ConfigureAwait(false);
+                    },
+                    headers: CreateChatServiceMetadata()).ResponseAsync;
             });
 
         Assert.Equal(StatusCode.InvalidArgument, exception.StatusCode);
     }
+
+    [Fact]
+    public async Task CheckTournamentExistsReturnsPermissionDeniedForWebClient()
+    {
+        using var factory = new MainApiGrpcFactory(postgresFixture.ConnectionString);
+
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions
+            {
+                HttpHandler = factory.Server.CreateHandler()
+            });
+
+        var client = new TournamentService.TournamentServiceClient(channel);
+
+        var metadata = new Metadata
+            {
+                {
+                    "Authorization",
+                    $"Bearer {TestAuthenticationHandler.WebClientToken}"
+                }
+            };
+
+        var exception = await Assert.ThrowsAsync<RpcException>(
+            () => client.CheckTournamentExistsAsync(
+                new CheckTournamentExistsRequest
+                {
+                    TournamentId = Guid.NewGuid().ToString("D")
+                },
+                headers: metadata).ResponseAsync);
+
+        Assert.Equal(StatusCode.PermissionDenied, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task CheckTournamentExistsReturnsUnauthenticatedWithoutToken()
+    {
+        using var factory = new MainApiGrpcFactory(postgresFixture.ConnectionString);
+
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions
+            {
+                HttpHandler = factory.Server.CreateHandler()
+            });
+
+        var client = new TournamentService.TournamentServiceClient(channel);
+
+        var exception = await Assert.ThrowsAsync<RpcException>(
+            () => client.CheckTournamentExistsAsync(
+                new CheckTournamentExistsRequest
+                {
+                    TournamentId = Guid.NewGuid().ToString("D")
+                }).ResponseAsync);
+
+        Assert.Equal(StatusCode.Unauthenticated, exception.StatusCode);
+    }
+
 
     private async Task<SeededTournament> SeedTournamentAsync()
     {
@@ -119,6 +180,17 @@ public sealed class TournamentGrpcServiceTests(PostgreSqlFixture postgresFixture
         await dbContext.SaveChangesAsync().ConfigureAwait(false);
 
         return new SeededTournament(user.Id, tournament.Id);
+    }
+
+    private static Metadata CreateChatServiceMetadata()
+    {
+        return new Metadata
+        {
+            {
+                "Authorization",
+                $"Bearer {TestAuthenticationHandler.ChatServiceToken}"
+            }
+        };
     }
 
     private async Task DeleteTournamentAsync(SeededTournament seededTournament)

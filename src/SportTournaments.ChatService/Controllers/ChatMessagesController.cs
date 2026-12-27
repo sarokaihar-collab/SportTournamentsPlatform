@@ -2,14 +2,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using SportTournaments.ChatService.Contracts;
+using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Persistence.Repositories;
+using SportTournaments.ChatService.Services;
 
 namespace SportTournaments.ChatService.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/tournaments/{tournamentId:guid}/messages")]
-public sealed class ChatMessagesController(ChatMessageRepository messageRepository) : ControllerBase
+public sealed class ChatMessagesController(IChatMessageReader messageRepository, ITournamentChatAccessService tournamentChatAccessService, ILogger<ChatMessagesController> logger) : ControllerBase
 {
     private const int _defaultPageSize = 50;
     private const int _maxPageSize = 100;
@@ -47,6 +49,13 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             cursorId = parsedId;
         }
 
+        var accessFailure = await EnsureTournamentAccessAsync(tournamentId, cancellationToken).ConfigureAwait(false);
+
+        if (accessFailure is not null)
+        {
+            return accessFailure;
+        }
+
         var messages = await messageRepository.GetPageAsync(tournamentId, limit, beforeSentAtUtc?.UtcDateTime, cursorId, cancellationToken).ConfigureAwait(false);
 
         var hasMore = messages.Count > limit;
@@ -62,10 +71,7 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             nextCursor = new ChatMessagesCursorDto(oldestMessage.SentAtUtc, oldestMessage.Id.ToString());
         }
 
-        var items = pageMessages
-            .Reverse()
-            .Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc))
-            .ToArray();
+        var items = pageMessages.Reverse().Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc)).ToArray();
 
         return Ok(new ChatMessagesPageDto(items, nextCursor));
     }
@@ -103,14 +109,14 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
             cursorId = parsedId;
         }
 
-        var messages = await messageRepository
-            .GetPageAfterAsync(
-                tournamentId,
-                limit,
-                afterSentAtUtc?.UtcDateTime,
-                cursorId,
-                cancellationToken)
-            .ConfigureAwait(false);
+        var accessFailure = await EnsureTournamentAccessAsync(tournamentId, cancellationToken).ConfigureAwait(false);
+
+        if (accessFailure is not null)
+        {
+            return accessFailure;
+        }
+
+        var messages = await messageRepository.GetPageAfterAsync(tournamentId, limit, afterSentAtUtc?.UtcDateTime, cursorId, cancellationToken).ConfigureAwait(false);
 
         var hasMore = messages.Count > limit;
 
@@ -128,5 +134,44 @@ public sealed class ChatMessagesController(ChatMessageRepository messageReposito
         var items = pageMessages.Select(message => new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc)).ToArray();
 
         return Ok(new ChatMessagesPageDto(items, nextCursor));
+    }
+
+    private async Task<ActionResult?> EnsureTournamentAccessAsync(Guid tournamentId, CancellationToken cancellationToken)
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return Unauthorized();
+        }
+
+        var issuer = User.FindFirst("iss")?.Value;
+        var subject = User.FindFirst("sub")?.Value;
+
+        if (string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(subject))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var currentUser = await tournamentChatAccessService.ResolveUserIdentityAsync(issuer, subject, cancellationToken).ConfigureAwait(false);
+
+            if (currentUser is null)
+            {
+                return Forbid();
+            }
+
+            var allowed = await tournamentChatAccessService.CheckTournamentUserAccessAsync(tournamentId, currentUser.UserId, cancellationToken).ConfigureAwait(false);
+
+            return allowed ? null : Forbid();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TournamentChatAccessException exception)
+        {
+            logger.LogError(exception, "Failed to verify chat access for tournament {TournamentId}.", tournamentId);
+            return Problem(title: "Tournament access verification is temporarily unavailable.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 }

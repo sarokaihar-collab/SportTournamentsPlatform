@@ -8,6 +8,40 @@ public sealed class TournamentChatAccessService(TournamentService.TournamentServ
 {
     private static readonly TimeSpan _requestTimeout = TimeSpan.FromSeconds(15);
 
+    public async Task<bool> CheckTournamentUserAccessAsync(Guid tournamentId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (tournamentId == Guid.Empty)
+        {
+            throw new ArgumentException("Tournament ID cannot be empty.", nameof(tournamentId));
+        }
+
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("User ID cannot be empty.", nameof(userId));
+        }
+
+        var request = new CheckTournamentUserAccessRequest
+        {
+            TournamentId = tournamentId.ToString("D"),
+            UserId = userId.ToString("D")
+        };
+
+        try
+        {
+            var response = await tournamentServiceClient.CheckTournamentUserAccessAsync(request, deadline: DateTime.UtcNow.Add(_requestTimeout), cancellationToken: cancellationToken).ResponseAsync.ConfigureAwait(false);
+            return response.Allowed;
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Tournament access verification was cancelled.", exception, cancellationToken);
+        }
+        catch (RpcException exception)
+        {
+            logger.LogError(exception, "gRPC CheckTournamentUserAccess failed. StatusCode: {StatusCode}, Detail: {Detail}", exception.StatusCode, exception.Status.Detail);
+            throw new TournamentChatAccessException("Failed to verify tournament user access.", exception);
+        }
+    }
+
     public async Task<ResolvedChatUser?> ResolveUserIdentityAsync(string issuer, string subject, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(issuer))
@@ -28,10 +62,7 @@ public sealed class TournamentChatAccessService(TournamentService.TournamentServ
 
         try
         {
-            var response = await tournamentServiceClient
-                .ResolveUserIdentityAsync(request, deadline: DateTime.UtcNow.Add(_requestTimeout), cancellationToken: cancellationToken)
-                .ResponseAsync
-                .ConfigureAwait(false);
+            var response = await tournamentServiceClient.ResolveUserIdentityAsync(request, deadline: DateTime.UtcNow.Add(_requestTimeout), cancellationToken: cancellationToken).ResponseAsync.ConfigureAwait(false);
 
             if (!response.Found)
             {

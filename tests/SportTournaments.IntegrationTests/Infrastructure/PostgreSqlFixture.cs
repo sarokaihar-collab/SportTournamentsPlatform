@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using SportTournaments.Infrastructure.Persistence;
 
 namespace SportTournaments.IntegrationTests.Infrastructure;

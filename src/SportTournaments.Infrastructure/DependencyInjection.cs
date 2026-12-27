@@ -20,22 +20,15 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
-
-        var redisConnectionString = configuration.GetConnectionString("Redis") 
-            ?? throw new InvalidOperationException("Connection string 'Redis' is not configured.");
-
+        var connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+        var redisConnectionString = configuration.GetConnectionString("Redis") ?? throw new InvalidOperationException("Connection string 'Redis' is not configured.");
 
         services.AddDbContext<PlatformDbContext>(options => options.UseNpgsql(connectionString));
 
         services.AddScoped<ITournamentRepository, TournamentRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
-
         services.AddScoped<ITournamentChatAccessQuery, TournamentChatAccessQuery>();
-
         services.AddScoped<IOutboxMessageWriter, OutboxMessageWriter>();
-
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<PlatformDbContext>());
 
         services.AddStackExchangeRedisCache(options =>

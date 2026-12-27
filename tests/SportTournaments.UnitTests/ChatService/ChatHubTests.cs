@@ -13,13 +13,17 @@ namespace SportTournaments.UnitTests.ChatService;
 
 public sealed class ChatHubTests
 {
-    private static readonly Guid _tournamentId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    private static readonly Guid _tournamentId =
+        Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
 
-    private const string _issuer = "http://localhost:8080/realms/sports-tournament";
+    private const string _issuer =
+        "http://localhost:8080/realms/sports-tournament";
 
     private const string _subject = "test-keycloak-subject";
 
-    private static readonly ResolvedChatUser _resolvedUser = new(Guid.Parse("22222222-3333-4444-5555-666666666666"), "Test User");
+    private static readonly ResolvedChatUser _resolvedUser = new(
+        Guid.Parse("22222222-3333-4444-5555-666666666666"),
+        "Test User");
 
     // JoinTournament
 
@@ -28,54 +32,169 @@ public sealed class ChatHubTests
     {
         var fixture = CreateFixture();
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(Guid.Empty));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(Guid.Empty));
 
         Assert.Equal("Tournament ID cannot be empty.", exception.Message);
-        Assert.Equal(0, fixture.Access.CallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Groups.AddCallCount);
     }
 
     [Fact]
-    public async Task JoinTournamentThrowsHubExceptionWhenTournamentDoesNotExist()
+    public async Task JoinTournamentThrowsHubExceptionWhenUserIsNotAuthenticated()
     {
-        var fixture = CreateFixture((_, _) => Task.FromResult(false));
+        var fixture = CreateFixture(
+            user: new ClaimsPrincipal(new ClaimsIdentity()));
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(_tournamentId));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
 
-        Assert.Equal("Tournament was not found.", exception.Message);
-        Assert.Equal(1, fixture.Access.CallCount);
+        Assert.Equal("Authentication is required.", exception.Message);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Groups.AddCallCount);
+    }
+
+    [Theory]
+    [InlineData("iss")]
+    [InlineData("sub")]
+    public async Task JoinTournamentThrowsHubExceptionWhenIdentityClaimIsMissing(
+        string missingClaim)
+    {
+        var claims = missingClaim switch
+        {
+            "iss" => new[] { new Claim("sub", _subject) },
+            "sub" => new[] { new Claim("iss", _issuer) },
+            _ => throw new ArgumentOutOfRangeException(nameof(missingClaim))
+        };
+
+        var fixture = CreateFixture(user: CreatePrincipal(claims));
+
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
+
+        Assert.Equal(
+            "Authenticated user identity is incomplete.",
+            exception.Message);
+
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Groups.AddCallCount);
+    }
+
+    [Fact]
+    public async Task JoinTournamentThrowsHubExceptionWhenLocalUserIsNotFound()
+    {
+        var fixture = CreateFixture(
+            identityHandler: (_, _, _) =>
+                Task.FromResult<ResolvedChatUser?>(null));
+
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
+
+        Assert.Equal(
+            "Your account is not registered in the platform.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Groups.AddCallCount);
+    }
+
+    [Fact]
+    public async Task JoinTournamentThrowsHubExceptionWhenIdentityResolutionFails()
+    {
+        var accessException = new TournamentChatAccessException(
+            "Main API unavailable.",
+            new InvalidOperationException("Connection failed."));
+
+        var fixture = CreateFixture(
+            identityHandler: (_, _, _) =>
+                Task.FromException<ResolvedChatUser?>(accessException));
+
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
+
+        Assert.Equal(
+            "User identity verification is temporarily unavailable. Please try again.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Groups.AddCallCount);
+    }
+
+    [Fact]
+    public async Task JoinTournamentThrowsHubExceptionWhenUserHasNoAccess()
+    {
+        var fixture = CreateFixture(
+            userAccessHandler: (_, _, _) => Task.FromResult(false));
+
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
+
+        Assert.Equal(
+            "You do not have access to this tournament chat.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Access.TournamentExistsCallCount);
+        Assert.Equal(0, fixture.Groups.AddCallCount);
+        Assert.Empty(fixture.ConnectionTracker.GetAll());
     }
 
     [Fact]
     public async Task JoinTournamentThrowsHubExceptionWhenMainApiIsUnavailable()
     {
-        var accessException = new TournamentChatAccessException("Main API unavailable.", new InvalidOperationException("Connection failed."));
+        var accessException = new TournamentChatAccessException(
+            "Main API unavailable.",
+            new InvalidOperationException("Connection failed."));
 
-        var fixture = CreateFixture((_, _) => Task.FromException<bool>(accessException));
+        var fixture = CreateFixture(
+            userAccessHandler: (_, _, _) =>
+                Task.FromException<bool>(accessException));
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(_tournamentId));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
 
-        Assert.Equal("Tournament verification is temporarily unavailable. Please try again.", exception.Message);
-        Assert.Equal(1, fixture.Access.CallCount);
+        Assert.Equal(
+            "Tournament access verification is temporarily unavailable. Please try again.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Groups.AddCallCount);
     }
 
     [Fact]
-    public async Task JoinTournamentAddsConnectionToTournamentGroupWhenTournamentExists()
+    public async Task JoinTournamentAddsConnectionToTournamentGroupWhenUserHasAccess()
     {
         var fixture = CreateFixture();
 
         await fixture.Hub.JoinTournament(_tournamentId);
 
         Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Access.TournamentExistsCallCount);
+
         Assert.Equal(_issuer, fixture.Access.LastIssuer);
         Assert.Equal(_subject, fixture.Access.LastSubject);
-        Assert.Equal(1, fixture.Access.CallCount);
         Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_resolvedUser.UserId, fixture.Access.LastUserId);
+
         Assert.Equal(1, fixture.Groups.AddCallCount);
         Assert.Equal("connection-1", fixture.Groups.LastConnectionId);
-        Assert.Equal($"tournament:{_tournamentId:N}", fixture.Groups.LastGroupName);
+        Assert.Equal(
+            $"tournament:{_tournamentId:N}",
+            fixture.Groups.LastGroupName);
+
+        var subscription = Assert.Single(fixture.ConnectionTracker.GetAll());
+        Assert.Equal("connection-1", subscription.ConnectionId);
+        Assert.Equal(_tournamentId, subscription.TournamentId);
+        Assert.Equal(_resolvedUser.UserId, subscription.UserId);
+
         Assert.Equal(0, fixture.Groups.RemoveCallCount);
     }
 
@@ -83,23 +202,28 @@ public sealed class ChatHubTests
     public async Task JoinTournamentPropagatesCancellationWhenConnectionIsAborted()
     {
         using var cancellationTokenSource = new CancellationTokenSource();
-
         await cancellationTokenSource.CancelAsync();
 
         var cancellationToken = cancellationTokenSource.Token;
 
         var fixture = CreateFixture(
-            (_, token) =>
+            userAccessHandler: (_, _, token) =>
             {
                 Assert.Equal(cancellationToken, token);
-                return Task.FromException<bool>(new OperationCanceledException(token));
-            },
-            cancellationToken);
 
-        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Hub.JoinTournament(_tournamentId));
+                return Task.FromException<bool>(
+                    new OperationCanceledException(token));
+            },
+            connectionAborted: cancellationToken);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.Hub.JoinTournament(_tournamentId));
 
         Assert.Equal(cancellationToken, exception.CancellationToken);
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Groups.AddCallCount);
+        Assert.Empty(fixture.ConnectionTracker.GetAll());
     }
 
     // LeaveTournament
@@ -109,7 +233,8 @@ public sealed class ChatHubTests
     {
         var fixture = CreateFixture();
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.LeaveTournament(Guid.Empty));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.LeaveTournament(Guid.Empty));
 
         Assert.Equal("Tournament ID cannot be empty.", exception.Message);
         Assert.Equal(0, fixture.Groups.RemoveCallCount);
@@ -118,16 +243,54 @@ public sealed class ChatHubTests
     [Fact]
     public async Task LeaveTournamentRemovesConnectionFromTournamentGroup()
     {
-        var fixture = CreateFixture((_, _) => Task.FromResult(false));
+        var fixture = CreateFixture();
+        fixture.ConnectionTracker.Add(
+            "connection-1",
+            _tournamentId,
+            _resolvedUser.UserId);
 
         await fixture.Hub.LeaveTournament(_tournamentId);
 
+        Assert.Empty(fixture.ConnectionTracker.GetAll());
         Assert.Equal(1, fixture.Groups.RemoveCallCount);
         Assert.Equal("connection-1", fixture.Groups.LastConnectionId);
-        Assert.Equal($"tournament:{_tournamentId:N}", fixture.Groups.LastGroupName);
+        Assert.Equal(
+            $"tournament:{_tournamentId:N}",
+            fixture.Groups.LastGroupName);
 
-        // Leaving does not require checking whether the tournament exists.
-        Assert.Equal(0, fixture.Access.CallCount);
+        // Leaving does not require resolving the user or checking chat access.
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+    }
+
+    [Fact]
+    public async Task OnDisconnectedAsyncRemovesAllSubscriptionsForConnection()
+    {
+        var fixture = CreateFixture();
+        var secondTournamentId = Guid.NewGuid();
+
+        fixture.ConnectionTracker.Add(
+            "connection-1",
+            _tournamentId,
+            _resolvedUser.UserId);
+
+        fixture.ConnectionTracker.Add(
+            "connection-1",
+            secondTournamentId,
+            _resolvedUser.UserId);
+
+        fixture.ConnectionTracker.Add(
+            "connection-2",
+            Guid.NewGuid(),
+            Guid.NewGuid());
+
+        await fixture.Hub.OnDisconnectedAsync(exception: null);
+
+        var remainingSubscription = Assert.Single(fixture.ConnectionTracker.GetAll());
+
+        Assert.Equal("connection-2", remainingSubscription.ConnectionId);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
     }
 
     // SendMessage: validation
@@ -137,10 +300,12 @@ public sealed class ChatHubTests
     {
         var fixture = CreateFixture();
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.SendMessage(Guid.Empty, "Hello"));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.SendMessage(Guid.Empty, "Hello"));
 
         Assert.Equal("Tournament ID cannot be empty.", exception.Message);
-        Assert.Equal(0, fixture.Access.CallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Writer.AddCallCount);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
     }
@@ -154,10 +319,12 @@ public sealed class ChatHubTests
     {
         var fixture = CreateFixture();
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.SendMessage(_tournamentId, text!));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.SendMessage(_tournamentId, text!));
 
         Assert.Equal("Message cannot be empty.", exception.Message);
-        Assert.Equal(0, fixture.Access.CallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Writer.AddCallCount);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
     }
@@ -166,13 +333,17 @@ public sealed class ChatHubTests
     public async Task SendMessageThrowsHubExceptionWhenTextExceedsMaximumLength()
     {
         var fixture = CreateFixture();
-
         var text = new string('a', 2001);
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.SendMessage(_tournamentId, text));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.SendMessage(_tournamentId, text));
 
-        Assert.Equal("Message cannot exceed 2000 characters.", exception.Message);
-        Assert.Equal(0, fixture.Access.CallCount);
+        Assert.Equal(
+            "Message cannot exceed 2000 characters.",
+            exception.Message);
+
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Writer.AddCallCount);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
     }
@@ -180,14 +351,20 @@ public sealed class ChatHubTests
     // SendMessage: tournament access
 
     [Fact]
-    public async Task SendMessageDoesNotPersistWhenTournamentDoesNotExist()
+    public async Task SendMessageDoesNotPersistWhenUserHasNoAccess()
     {
-        var fixture = CreateFixture((_, _) => Task.FromResult(false));
+        var fixture = CreateFixture(
+            userAccessHandler: (_, _, _) => Task.FromResult(false));
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.SendMessage(_tournamentId, "Hello"));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.SendMessage(_tournamentId, "Hello"));
 
-        Assert.Equal("Tournament was not found.", exception.Message);
-        Assert.Equal(1, fixture.Access.CallCount);
+        Assert.Equal(
+            "You do not have access to this tournament chat.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Writer.AddCallCount);
         Assert.Empty(fixture.Writer.Messages);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
@@ -196,13 +373,24 @@ public sealed class ChatHubTests
     [Fact]
     public async Task SendMessageDoesNotPersistWhenMainApiIsUnavailable()
     {
-        var accessException = new TournamentChatAccessException("Main API unavailable.", new InvalidOperationException("Connection failed."));
+        var accessException = new TournamentChatAccessException(
+            "Main API unavailable.",
+            new InvalidOperationException("Connection failed."));
 
-        var fixture = CreateFixture((_, _) => Task.FromException<bool>(accessException));
+        var fixture = CreateFixture(
+            userAccessHandler: (_, _, _) =>
+                Task.FromException<bool>(accessException));
 
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.SendMessage(_tournamentId, "Hello"));
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => fixture.Hub.SendMessage(_tournamentId, "Hello"));
 
-        Assert.Equal("Tournament verification is temporarily unavailable. Please try again.", exception.Message);
+        Assert.Equal(
+            "Tournament access verification is temporarily unavailable. Please try again.",
+            exception.Message);
+
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Writer.AddCallCount);
         Assert.Empty(fixture.Writer.Messages);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
     }
@@ -210,36 +398,48 @@ public sealed class ChatHubTests
     // SendMessage: successful operation
 
     [Fact]
-    public async Task SendMessagePersistsAndBroadcastsMessageWhenTournamentExists()
+    public async Task SendMessagePersistsAndBroadcastsMessageWhenUserHasAccess()
     {
         var fixture = CreateFixture();
 
-        await fixture.Hub.SendMessage(_tournamentId, "  Hello tournament chat!  ");
+        await fixture.Hub.SendMessage(
+            _tournamentId,
+            "  Hello tournament chat!  ");
 
         var savedMessage = Assert.Single(fixture.Writer.Messages);
 
-        Assert.Equal(1, fixture.Access.CallCount);
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(0, fixture.Access.TournamentExistsCallCount);
+
         Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_resolvedUser.UserId, fixture.Access.LastUserId);
+        Assert.Equal(_issuer, fixture.Access.LastIssuer);
+        Assert.Equal(_subject, fixture.Access.LastSubject);
+
         Assert.Equal(1, fixture.Writer.AddCallCount);
+
         Assert.NotEqual(ObjectId.Empty, savedMessage.Id);
         Assert.Equal(_tournamentId, savedMessage.TournamentId);
         Assert.Equal(_resolvedUser.UserId, savedMessage.SenderUserId);
         Assert.Equal(_resolvedUser.DisplayName, savedMessage.SenderDisplayName);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(_issuer, fixture.Access.LastIssuer);
-        Assert.Equal(_subject, fixture.Access.LastSubject);
         Assert.Equal("Hello tournament chat!", savedMessage.Text);
         Assert.Equal(DateTimeKind.Utc, savedMessage.SentAtUtc.Kind);
+
         Assert.Equal(1, fixture.Client.ReceivedMessageCallCount);
-        Assert.NotNull(fixture.Client.LastMessage);
-        Assert.Equal($"tournament:{_tournamentId:N}", fixture.Clients.LastGroupName);
+        var receivedMessage = Assert.IsType<ChatMessageDto>(fixture.Client.LastMessage);
+        Assert.Equal(_resolvedUser.UserId, receivedMessage.SenderUserId);
+        Assert.Equal(_resolvedUser.DisplayName, receivedMessage.SenderDisplayName);
+
+        Assert.Equal(
+            $"tournament:{_tournamentId:N}",
+            fixture.Clients.LastGroupName);
     }
 
     [Fact]
     public async Task SendMessageAcceptsTextAtMaximumLength()
     {
         var fixture = CreateFixture();
-
         var text = new string('a', 2000);
 
         await fixture.Hub.SendMessage(_tournamentId, text);
@@ -247,6 +447,8 @@ public sealed class ChatHubTests
         var savedMessage = Assert.Single(fixture.Writer.Messages);
 
         Assert.Equal(text, savedMessage.Text);
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(1, fixture.Client.ReceivedMessageCallCount);
     }
 
@@ -254,69 +456,20 @@ public sealed class ChatHubTests
     public async Task SendMessageDoesNotBroadcastWhenPersistenceFails()
     {
         var fixture = CreateFixture();
-
-        var expectedException = new InvalidOperationException("MongoDB insert failed.");
+        var expectedException = new InvalidOperationException(
+            "MongoDB insert failed.");
 
         fixture.Writer.ExceptionToThrow = expectedException;
 
-        var actualException = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Hub.SendMessage(_tournamentId, "Hello"));
+        var actualException = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => fixture.Hub.SendMessage(_tournamentId, "Hello"));
 
         Assert.Same(expectedException, actualException);
-        Assert.Equal(1, fixture.Access.CallCount);
+        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(1, fixture.Writer.AddCallCount);
         Assert.Empty(fixture.Writer.Messages);
         Assert.Equal(0, fixture.Client.ReceivedMessageCallCount);
-    }
-
-    [Theory]
-    [InlineData("iss")]
-    [InlineData("sub")]
-    public async Task JoinTournamentThrowsHubExceptionWhenIdentityClaimIsMissing(
-    string missingClaim)
-    {
-        var claims = missingClaim switch
-        {
-            "iss" => new[] { new Claim("sub", _subject) },
-            "sub" => new[] { new Claim("iss", _issuer) },
-            _ => throw new ArgumentOutOfRangeException(nameof(missingClaim))
-        };
-
-        var fixture = CreateFixture(user: CreatePrincipal(claims));
-
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(_tournamentId));
-
-        Assert.Equal("Authenticated user identity is incomplete.", exception.Message);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(0, fixture.Access.CallCount);
-        Assert.Equal(0, fixture.Groups.AddCallCount);
-    }
-
-    [Fact]
-    public async Task JoinTournamentThrowsHubExceptionWhenLocalUserIsNotFound()
-    {
-        var fixture = CreateFixture(identityHandler: (_, _, _) => Task.FromResult<ResolvedChatUser?>(null));
-
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(_tournamentId));
-
-        Assert.Equal("Your account is not registered in the platform.", exception.Message);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(0, fixture.Access.CallCount);
-        Assert.Equal(0, fixture.Groups.AddCallCount);
-    }
-
-    [Fact]
-    public async Task JoinTournamentThrowsHubExceptionWhenIdentityResolutionFails()
-    {
-        var accessException = new TournamentChatAccessException("Main API unavailable.", new InvalidOperationException("Connection failed."));
-
-        var fixture = CreateFixture(identityHandler: (_, _, _) => Task.FromException<ResolvedChatUser?>(accessException));
-
-        var exception = await Assert.ThrowsAsync<HubException>(() => fixture.Hub.JoinTournament(_tournamentId));
-
-        Assert.Equal("User identity verification is temporarily unavailable. Please try again.", exception.Message);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(0, fixture.Access.CallCount);
-        Assert.Equal(0, fixture.Groups.AddCallCount);
     }
 
     [Fact]
@@ -325,11 +478,10 @@ public sealed class ChatHubTests
         var fixture = CreateFixture();
 
         await fixture.Hub.JoinTournament(_tournamentId);
-
         await fixture.Hub.SendMessage(_tournamentId, "Hello");
 
         Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(2, fixture.Access.CallCount);
+        Assert.Equal(2, fixture.Access.CheckAccessCallCount);
 
         var savedMessage = Assert.Single(fixture.Writer.Messages);
 
@@ -340,39 +492,67 @@ public sealed class ChatHubTests
 
     // Test fixture
 
-    private static ChatHubTestFixture CreateFixture(Func<Guid, CancellationToken, Task<bool>>? accessHandler = null, CancellationToken connectionAborted = default, Func<string, string, CancellationToken, Task<ResolvedChatUser?>>? identityHandler = null, ClaimsPrincipal? user = null)
+    private static ChatHubTestFixture CreateFixture(
+        Func<Guid, Guid, CancellationToken, Task<bool>>? userAccessHandler = null,
+        CancellationToken connectionAborted = default,
+        Func<string, string, CancellationToken, Task<ResolvedChatUser?>>? identityHandler = null,
+        ClaimsPrincipal? user = null)
     {
         var writer = new StubChatMessageWriter();
 
-        var access = new StubTournamentChatAccessService(accessHandler ?? ((_, _) => Task.FromResult(true)), identityHandler ?? ((_, _, _) => Task.FromResult<ResolvedChatUser?>(_resolvedUser)));
+        var access = new StubTournamentChatAccessService(
+            userAccessHandler ?? ((_, _, _) => Task.FromResult(true)),
+            identityHandler ?? ((_, _, _) => Task.FromResult<ResolvedChatUser?>(_resolvedUser)));
 
         var groups = new StubGroupManager();
         var client = new StubChatClient();
         var clients = new StubHubCallerClients(client);
 
-        var hub = new ChatHub(writer, access)
+        var connectionTracker = new TournamentChatConnectionTracker();
+
+        var hub = new ChatHub(writer, access, connectionTracker)
         {
-            Context = new StubHubCallerContext(connectionAborted, user ?? CreateAuthenticatedPrincipal()),
+            Context = new StubHubCallerContext(
+                connectionAborted,
+                user ?? CreateAuthenticatedPrincipal()),
             Groups = groups,
             Clients = clients
         };
 
-        return new ChatHubTestFixture(hub, writer, access, groups, client, clients);
+        return new ChatHubTestFixture(
+            hub,
+            writer,
+            access,
+            groups,
+            client,
+            clients,
+            connectionTracker);
     }
 
     private static ClaimsPrincipal CreateAuthenticatedPrincipal()
     {
-        var identity = new ClaimsIdentity([new Claim("iss", _issuer), new Claim("sub", _subject)], authenticationType: "Bearer");
-        return new ClaimsPrincipal(identity);
+        return CreatePrincipal(
+            new Claim("iss", _issuer),
+            new Claim("sub", _subject));
     }
 
     private static ClaimsPrincipal CreatePrincipal(params Claim[] claims)
     {
-        var identity = new ClaimsIdentity(claims, authenticationType: "Bearer");
+        var identity = new ClaimsIdentity(
+            claims,
+            authenticationType: "Bearer");
+
         return new ClaimsPrincipal(identity);
     }
 
-    private sealed record ChatHubTestFixture(ChatHub Hub, StubChatMessageWriter Writer, StubTournamentChatAccessService Access, StubGroupManager Groups, StubChatClient Client, StubHubCallerClients Clients);
+    private sealed record ChatHubTestFixture(
+        ChatHub Hub,
+        StubChatMessageWriter Writer,
+        StubTournamentChatAccessService Access,
+        StubGroupManager Groups,
+        StubChatClient Client,
+        StubHubCallerClients Clients,
+        TournamentChatConnectionTracker ConnectionTracker);
 
     private sealed class StubChatMessageWriter : IChatMessageWriter
     {
@@ -382,10 +562,11 @@ public sealed class ChatHubTests
 
         public Exception? ExceptionToThrow { get; set; }
 
-        public Task AddAsync(ChatMessageDocument message, CancellationToken cancellationToken = default)
+        public Task AddAsync(
+            ChatMessageDocument message,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
             AddCallCount++;
 
             if (ExceptionToThrow is not null)
@@ -400,43 +581,69 @@ public sealed class ChatHubTests
             }
 
             Messages.Add(message);
-
             return Task.CompletedTask;
         }
     }
 
-    private sealed class StubTournamentChatAccessService(Func<Guid, CancellationToken, Task<bool>> tournamentHandler, Func<string, string, CancellationToken, Task<ResolvedChatUser?>> identityHandler) : ITournamentChatAccessService
+    private sealed class StubTournamentChatAccessService(
+        Func<Guid, Guid, CancellationToken, Task<bool>> userAccessHandler,
+        Func<string, string, CancellationToken, Task<ResolvedChatUser?>> identityHandler)
+        : ITournamentChatAccessService
     {
-        public int CallCount { get; private set; }
+        public int TournamentExistsCallCount { get; private set; }
+
+        public int CheckAccessCallCount { get; private set; }
+
+        public int ResolveUserIdentityCallCount { get; private set; }
 
         public Guid LastTournamentId { get; private set; }
 
-        public CancellationToken LastCancellationToken { get; private set; }
-
-        public int ResolveUserIdentityCallCount { get; private set; }
+        public Guid LastUserId { get; private set; }
 
         public string? LastIssuer { get; private set; }
 
         public string? LastSubject { get; private set; }
 
-        public Task<bool> TournamentExistsAsync(Guid tournamentId, CancellationToken cancellationToken)
-        {
-            CallCount++;
-            LastTournamentId = tournamentId;
-            LastCancellationToken = cancellationToken;
+        public CancellationToken LastCancellationToken { get; private set; }
 
-            return tournamentHandler(tournamentId, cancellationToken);
+        public Task<bool> TournamentExistsAsync(
+            Guid tournamentId,
+            CancellationToken cancellationToken)
+        {
+            TournamentExistsCallCount++;
+            return Task.FromResult(true);
         }
 
-        public Task<ResolvedChatUser?> ResolveUserIdentityAsync(string issuer, string subject, CancellationToken cancellationToken)
+        public Task<bool> CheckTournamentUserAccessAsync(
+            Guid tournamentId,
+            Guid userId,
+            CancellationToken cancellationToken)
+        {
+            CheckAccessCallCount++;
+            LastTournamentId = tournamentId;
+            LastUserId = userId;
+            LastCancellationToken = cancellationToken;
+
+            return userAccessHandler(
+                tournamentId,
+                userId,
+                cancellationToken);
+        }
+
+        public Task<ResolvedChatUser?> ResolveUserIdentityAsync(
+            string issuer,
+            string subject,
+            CancellationToken cancellationToken)
         {
             ResolveUserIdentityCallCount++;
-
             LastIssuer = issuer;
             LastSubject = subject;
             LastCancellationToken = cancellationToken;
 
-            return identityHandler(issuer, subject, cancellationToken);
+            return identityHandler(
+                issuer,
+                subject,
+                cancellationToken);
         }
     }
 
@@ -450,7 +657,10 @@ public sealed class ChatHubTests
 
         public string? LastGroupName { get; private set; }
 
-        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+        public Task AddToGroupAsync(
+            string connectionId,
+            string groupName,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -461,7 +671,10 @@ public sealed class ChatHubTests
             return Task.CompletedTask;
         }
 
-        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+        public Task RemoveFromGroupAsync(
+            string connectionId,
+            string groupName,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -488,7 +701,8 @@ public sealed class ChatHubTests
         }
     }
 
-    private sealed class StubHubCallerClients(IChatClient client) : IHubCallerClients<IChatClient>
+    private sealed class StubHubCallerClients(IChatClient client)
+        : IHubCallerClients<IChatClient>
     {
         public string? LastGroupName { get; private set; }
 
@@ -498,11 +712,14 @@ public sealed class ChatHubTests
 
         public IChatClient Others => client;
 
-        public IChatClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => client;
+        public IChatClient AllExcept(IReadOnlyList<string> excludedConnectionIds)
+            => client;
 
-        public IChatClient Client(string connectionId) => client;
+        public IChatClient Client(string connectionId)
+            => client;
 
-        public IChatClient Clients(IReadOnlyList<string> connectionIds) => client;
+        public IChatClient Clients(IReadOnlyList<string> connectionIds)
+            => client;
 
         public IChatClient Group(string groupName)
         {
@@ -510,18 +727,27 @@ public sealed class ChatHubTests
             return client;
         }
 
-        public IChatClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => client;
+        public IChatClient GroupExcept(
+            string groupName,
+            IReadOnlyList<string> excludedConnectionIds)
+            => client;
 
-        public IChatClient Groups(IReadOnlyList<string> groupNames) => client;
+        public IChatClient Groups(IReadOnlyList<string> groupNames)
+            => client;
 
-        public IChatClient OthersInGroup(string groupName) => client;
+        public IChatClient OthersInGroup(string groupName)
+            => client;
 
-        public IChatClient User(string userId) => client;
+        public IChatClient User(string userId)
+            => client;
 
-        public IChatClient Users(IReadOnlyList<string> userIds) => client;
+        public IChatClient Users(IReadOnlyList<string> userIds)
+            => client;
     }
 
-    private sealed class StubHubCallerContext(CancellationToken connectionAborted, ClaimsPrincipal? user) : HubCallerContext
+    private sealed class StubHubCallerContext(
+        CancellationToken connectionAborted,
+        ClaimsPrincipal? user) : HubCallerContext
     {
         public override string ConnectionId => "connection-1";
 
@@ -529,14 +755,18 @@ public sealed class ChatHubTests
 
         public override ClaimsPrincipal? User => user;
 
-        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override IDictionary<object, object?> Items { get; }
+            = new Dictionary<object, object?>();
 
-        public override IFeatureCollection Features { get; } = new FeatureCollection();
+        public override IFeatureCollection Features { get; }
+            = new FeatureCollection();
 
-        public override CancellationToken ConnectionAborted => connectionAborted;
+        public override CancellationToken ConnectionAborted
+            => connectionAborted;
 
         public override void Abort()
         {
         }
     }
 }
+

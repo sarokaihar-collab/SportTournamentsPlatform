@@ -100,13 +100,17 @@ builder.Services
 
 builder.Services.AddHttpClient("KeycloakServiceToken");
 
+builder.Services.AddSingleton<TournamentChatConnectionTracker>();
+builder.Services.AddSingleton<TournamentChatAccessRevocationChecker>();
+builder.Services.AddHostedService<TournamentChatAccessRevocationService>();
 builder.Services.AddSingleton<IServiceAccessTokenProvider, KeycloakServiceAccessTokenProvider>();
-
 builder.Services.AddSingleton<ChatMessageRepository>();
 builder.Services.AddSingleton<IChatMessageWriter>(serviceProvider => serviceProvider.GetRequiredService<ChatMessageRepository>());
+builder.Services.AddSingleton<IChatMessageReader>(serviceProvider => serviceProvider.GetRequiredService<ChatMessageRepository>());
 builder.Services.AddSingleton<ChatMessageIndexInitializer>();
 
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<TournamentChatAccessRevocationService>();
 
 builder.Services.AddScoped<ITournamentChatAccessService, TournamentChatAccessService>();
 

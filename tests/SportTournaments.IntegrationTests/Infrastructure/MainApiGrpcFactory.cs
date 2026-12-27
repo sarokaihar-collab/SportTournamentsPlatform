@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -7,13 +8,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SportTournaments.Api.BackgroundServices;
-using SportTournaments.Application.Common;
 using SportTournaments.Application.Common.Interfaces;
 
 namespace SportTournaments.IntegrationTests.Infrastructure;
 
-public sealed class MainApiGrpcFactory(string connectionString)
-    : WebApplicationFactory<Program>
+public sealed class MainApiGrpcFactory(string connectionString) : WebApplicationFactory<Program>
 {
     protected override IHost CreateHost(IHostBuilder builder)
     {
@@ -51,6 +50,15 @@ public sealed class MainApiGrpcFactory(string connectionString)
 
         builder.ConfigureTestServices(services =>
         {
+            services
+            .AddAuthentication(options =>
+            {
+                options.DefaultAuthenticateScheme = TestAuthenticationHandler.SchemeName;
+                options.DefaultChallengeScheme = TestAuthenticationHandler.SchemeName;
+                options.DefaultForbidScheme = TestAuthenticationHandler.SchemeName;
+            })
+            .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(TestAuthenticationHandler.SchemeName, _ => { });
+
             // Replace Redis cache with an in-memory implementation.
             services.RemoveAll<ICacheService>();
             services.AddSingleton<ICacheService, InMemoryCacheService>();
