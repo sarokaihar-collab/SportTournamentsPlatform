@@ -1,0 +1,514 @@
+{
+  "info": {
+    "_postman_id": "704dd507-1855-4640-8d5f-7c119adb14de",
+    "name": "SportsTournamentPlatform — Local Development API",
+    "description": "Локальная Postman-коллекция SportsTournamentPlatform.\n\nAUTHENTICATION\n- Collection-level OAuth 2.0: Authorization Code with PKCE (S256).\n- Keycloak realm: sports-tournament.\n- Public client: sports-tournament-web; Client Secret intentionally blank.\n- Callback: https://oauth.pstmn.io/v1/browser-callback.\n- Requests inherit the collection Bearer token, except the public OIDC discovery and Development OpenAPI documents.\n- In collection Authorization choose Get New Access Token, complete Keycloak login in the browser, then Use Token.\n- prompt=login is included in authorization request parameters to avoid silently reusing another active SSO user. Verify the signed-in identity with 00 - Keycloak / OAuth2 → Get current user (UserInfo) before calling application APIs.\n\nCURRENT HTTP REQUESTS\n- Main API: GET list, GET details, POST create, POST open registration.\n- ChatService: GET message page, GET messages after cursor.\n- Keycloak: OIDC discovery and UserInfo diagnostics.\n- Development OpenAPI documents for Main API and ChatService.\n\nNOT REPRESENTED AS REST REQUESTS\n- SignalR Hub methods JoinTournament / LeaveTournament / SendMessage use the SignalR protocol at /hubs/chat. Continue using SportTournaments.ChatClient for these operations; a plain HTTP request is not equivalent to a SignalR Hub invocation.\n- gRPC TournamentService methods are internal service-to-service endpoints protected by ChatServiceOnly. They are not public REST endpoints and should not be called with the user token.\n- No HTTP endpoints for creating teams, assigning managers, or registering/cancelling teams are currently documented as implemented; those domain/test records were prepared directly in the local development database.\n\nURL CONFIGURATION\n- Request URLs use {{mainApiBaseUrl}}, {{chatServiceBaseUrl}}, and Keycloak endpoint variables from the selected environment.\n- Do not prepend https:// or http:// to request URLs; the schemes are already included in the environment values.\n- Chat history uses the `limit` query parameter; cursor parameters are disabled until enabled as a complete pair.\n\nPKCE\n- Postman generates code_challenge and code_verifier. Do not add these manually to Auth Request Params or Token Request Params.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "oauth2",
+    "oauth2": [
+      {
+        "key": "scope",
+        "value": "openid profile email",
+        "type": "string"
+      },
+      {
+        "key": "refreshRequestParams",
+        "value": [],
+        "type": "any"
+      },
+      {
+        "key": "tokenRequestParams",
+        "value": [],
+        "type": "any"
+      },
+      {
+        "key": "authRequestParams",
+        "value": [
+          {
+            "key": "prompt",
+            "value": "login",
+            "enabled": true,
+            "send_as": "request_url"
+          }
+        ],
+        "type": "any"
+      },
+      {
+        "key": "tokenName",
+        "value": "SportsTournamentPlatform - User Access Token",
+        "type": "string"
+      },
+      {
+        "key": "challengeAlgorithm",
+        "value": "S256",
+        "type": "string"
+      },
+      {
+        "key": "redirect_uri",
+        "value": "{{postmanCallbackUrl}}",
+        "type": "string"
+      },
+      {
+        "key": "grant_type",
+        "value": "authorization_code_with_pkce",
+        "type": "string"
+      },
+      {
+        "key": "clientSecret",
+        "value": "",
+        "type": "string"
+      },
+      {
+        "key": "clientId",
+        "value": "{{oauthClientId}}",
+        "type": "string"
+      },
+      {
+        "key": "authUrl",
+        "value": "{{keycloakAuthUrl}}",
+        "type": "string"
+      },
+      {
+        "key": "addTokenTo",
+        "value": "header",
+        "type": "string"
+      },
+      {
+        "key": "headerPrefix",
+        "value": "Bearer",
+        "type": "string"
+      },
+      {
+        "key": "client_authentication",
+        "value": "body",
+        "type": "string"
+      },
+      {
+        "key": "accessTokenUrl",
+        "value": "{{keycloakTokenUrl}}",
+        "type": "string"
+      },
+      {
+        "key": "useBrowser",
+        "value": false,
+        "type": "boolean"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 - Keycloak / OAuth2",
+      "description": "OIDC discovery and current-user verification. Obtain the user access token through the collection Authorization tab (OAuth 2.0 / Authorization Code with PKCE), then use Get current user (UserInfo) to confirm which account is active.",
+      "item": [
+        {
+          "name": "Get OIDC discovery document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{keycloakDiscoveryUrl}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public OIDC discovery endpoint for the sports-tournament realm. No bearer token is required."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OIDC discovery returns 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Discovery document contains authorization and token endpoints', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.authorization_endpoint).to.be.a('string').and.not.empty;",
+                  "    pm.expect(data.token_endpoint).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get current user (UserInfo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{keycloakUserInfoUrl}}",
+            "description": "Calls the Keycloak OIDC UserInfo endpoint using the same collection-level user access token as the API requests. Checks sub and, when returned, compares preferred_username with environment variable expectedUsername."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('UserInfo returns 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test('UserInfo contains subject (sub)', function () { pm.expect(data.sub).to.be.a('string').and.not.empty; });",
+                  "    const expected = pm.environment.get('expectedUsername');",
+                  "    if (expected && data.preferred_username) {",
+                  "        pm.test('Token belongs to expected user', function () { pm.expect(data.preferred_username).to.eql(expected); });",
+                  "    }",
+                  "    console.log('Authenticated Keycloak user:', data.preferred_username || '(preferred_username not returned)', 'sub:', data.sub);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Main API / Tournaments",
+      "description": "Внешний REST API управления турнирами. Все запросы используют общий пользовательский Bearer token из OAuth2 настроек коллекции. OrganizerId не передаётся клиентом — Main API берёт его из текущей аутентифицированной identity.",
+      "item": [
+        {
+          "name": "List tournaments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{mainApiBaseUrl}}/api/tournaments",
+            "description": "GET /api/tournaments — список турниров. Ожидаемый ответ: 200 OK; пустой список допустим."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get tournament by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{mainApiBaseUrl}}/api/tournaments/{{tournamentId}}",
+            "description": "GET /api/tournaments/{id:guid} — подробности одного турнира. Подставляет environment variable tournamentId."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create tournament",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{mainApiBaseUrl}}/api/tournaments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{generatedTournamentName}}\",\n  \"registrationDeadline\": \"{{createTournamentRegistrationDeadline}}\",\n  \"startDate\": \"{{createTournamentStartDate}}\",\n  \"endDate\": \"{{createTournamentEndDate}}\",\n  \"maxTeams\": 10,\n  \"playersOnFieldPerTeam\": 11\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "POST /api/tournaments — создаёт турнир от имени текущего пользователя. OrganizerId формируется на сервере через ICurrentUserService. После 201 пытается сохранить ID из ответа в environment variable tournamentId, чтобы следующие запросы могли использовать созданный турнир. Если формат response body отличается, скопируйте ID вручную."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const now = new Date();",
+                  "const addUtcDays = (date, days) => new Date(date.getTime() + days * 24 * 60 * 60 * 1000);",
+                  "const toUtcDateOnly = (date) => date.toISOString().slice(0, 10);",
+                  "",
+                  "const registrationDeadline = addUtcDays(now, 7);",
+                  "registrationDeadline.setUTCHours(18, 0, 0, 0);",
+                  "const startDate = addUtcDays(now, 10);",
+                  "const endDate = addUtcDays(now, 12);",
+                  "",
+                  "pm.variables.set('generatedTournamentName', 'Postman - ' + now.toISOString());",
+                  "pm.variables.set('createTournamentRegistrationDeadline', registrationDeadline.toISOString());",
+                  "pm.variables.set('createTournamentStartDate', toUtcDateOnly(startDate));",
+                  "pm.variables.set('createTournamentEndDate', toUtcDateOnly(endDate));",
+                  "",
+                  "console.log('Generated tournament dates:', {",
+                  "    registrationDeadline: registrationDeadline.toISOString(),",
+                  "    startDate: toUtcDateOnly(startDate),",
+                  "    endDate: toUtcDateOnly(endDate)",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const successfulStatuses = [200, 201];",
+                  "pm.test('Tournament creation returns 200 OK or 201 Created', function () {",
+                  "    pm.expect(successfulStatuses).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "if (successfulStatuses.includes(pm.response.code)) {",
+                  "    let payload = {};",
+                  "    try { payload = pm.response.json(); } catch (e) { payload = {}; }",
+                  "    const nestedTournament = payload && payload.tournament ? payload.tournament : {};",
+                  "    const id = typeof payload === 'string' ? payload : (",
+                  "        payload.id || payload.Id || payload.tournamentId || payload.TournamentId ||",
+                  "        nestedTournament.id || nestedTournament.Id || nestedTournament.tournamentId || nestedTournament.TournamentId",
+                  "    );",
+                  "    if (id) {",
+                  "        pm.environment.set('tournamentId', id);",
+                  "        pm.environment.set('createdTournamentId', id);",
+                  "        console.log('Saved created tournament ID to tournamentId and createdTournamentId:', id);",
+                  "    } else {",
+                  "        console.warn('Tournament was created, but no recognized ID property was found. Copy the ID from the response and set tournamentId manually.');",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open tournament registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{mainApiBaseUrl}}/api/tournaments/{{tournamentId}}/registration/open",
+            "description": "POST /api/tournaments/{id:guid}/registration/open — открывает регистрацию. Успешный ответ: 204 No Content; повторное открытие может вернуть 409 Conflict; неизвестный ID — 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registration opened (204 No Content)', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - ChatService / Message history",
+      "description": "HTTP API чата. История защищена [Authorize] и дополнительно проверяет право пользователя на конкретный турнир через Main API. Для запросов используйте пользовательский токен, полученный в collection-level OAuth2. SignalR Hub методы находятся отдельно и не являются HTTP REST endpoints.",
+      "item": [
+        {
+          "name": "Get chat messages (page)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{chatServiceBaseUrl}}/api/tournaments/{{tournamentId}}/messages",
+            "description": "GET /api/tournaments/{tournamentId}/messages — первая/текущая страница истории. Для чтения более старой страницы включите оба cursor query parameters: beforeSentAtUtc и beforeId. Ответ DTO: items + nextCursor."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chat history endpoint returns 200 OK', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const page = pm.response.json();",
+                  "    pm.test('Response contains items array', function () { pm.expect(page.items).to.be.an('array'); });",
+                  "    if (Array.isArray(page.items) && page.items.length > 0) {",
+                  "        const newest = page.items[page.items.length - 1];",
+                  "        if (newest.sentAtUtc && newest.id) {",
+                  "            pm.environment.set('afterSentAtUtc', newest.sentAtUtc);",
+                  "            pm.environment.set('afterId', newest.id);",
+                  "            console.log('Saved after cursor from latest item. Enable both cursor query parameters in the After request to use it.');",
+                  "        }",
+                  "    }",
+                  "    if (page.nextCursor && page.nextCursor.sentAtUtc && page.nextCursor.id) {",
+                  "        pm.environment.set('beforeSentAtUtc', page.nextCursor.sentAtUtc);",
+                  "        pm.environment.set('beforeId', page.nextCursor.id);",
+                  "        console.log('Saved before cursor from nextCursor. Enable both cursor query parameters in the page request to load the next older page.');",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get chat messages after cursor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{chatServiceBaseUrl}}/api/tournaments/{{tournamentId}}/messages/after",
+            "description": "GET /api/tournaments/{tournamentId}/messages/after — catch-up после последнего известного сообщения. Чтобы передать курсор, включите одновременно afterSentAtUtc и afterId. По умолчанию оба параметра отключены."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chat history endpoint returns 200 OK', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const page = pm.response.json();",
+                  "    pm.test('Response contains items array', function () { pm.expect(page.items).to.be.an('array'); });",
+                  "    if (Array.isArray(page.items) && page.items.length > 0) {",
+                  "        const newest = page.items[page.items.length - 1];",
+                  "        if (newest.sentAtUtc && newest.id) {",
+                  "            pm.environment.set('afterSentAtUtc', newest.sentAtUtc);",
+                  "            pm.environment.set('afterId', newest.id);",
+                  "            console.log('Saved after cursor from latest item. Enable both cursor query parameters in the After request to use it.');",
+                  "        }",
+                  "    }",
+                  "    if (page.nextCursor && page.nextCursor.sentAtUtc && page.nextCursor.id) {",
+                  "        pm.environment.set('beforeSentAtUtc', page.nextCursor.sentAtUtc);",
+                  "        pm.environment.set('beforeId', page.nextCursor.id);",
+                  "        console.log('Saved before cursor from nextCursor. Enable both cursor query parameters in the page request to load the next older page.');",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Development / OpenAPI",
+      "description": "Документы OpenAPI доступны только когда соответствующий ASP.NET Core сервис запущен в Development (MapOpenApi). Эти запросы не требуют Bearer token.",
+      "item": [
+        {
+          "name": "Main API OpenAPI document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{mainApiBaseUrl}}/openapi/v1.json",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Development-only OpenAPI document for Main API."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ChatService OpenAPI document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{chatServiceBaseUrl}}/openapi/v1.json",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Development-only OpenAPI document for ChatService."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
