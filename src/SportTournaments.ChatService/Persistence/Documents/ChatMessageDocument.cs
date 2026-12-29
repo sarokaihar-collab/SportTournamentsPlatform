@@ -1,4 +1,4 @@
-﻿using MongoDB.Bson;
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 
 namespace SportTournaments.ChatService.Persistence.Documents;
@@ -7,6 +7,10 @@ public sealed class ChatMessageDocument
 {
     [BsonId]
     public ObjectId Id { get; set; }
+
+    [BsonElement("clientMessageId")]
+    [BsonGuidRepresentation(GuidRepresentation.Standard)]
+    public Guid ClientMessageId { get; set; }
 
     [BsonElement("tournamentId")]
     [BsonGuidRepresentation(GuidRepresentation.Standard)]

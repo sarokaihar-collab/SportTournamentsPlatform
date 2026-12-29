@@ -110,7 +110,9 @@ try
     await ConnectAndJoinWithRetryAsync(connection, messageSynchronizer, tournamentId,shutdownCts.Token).ConfigureAwait(false);
 
     Console.WriteLine("Enter message or /exit to quit.");
-    Console.WriteLine("Commands: /disconnect, /reconnect, /sync");
+    Console.WriteLine("Commands: /disconnect, /reconnect, /sync, /retry");
+
+    (Guid ClientMessageId, string Text)? pendingMessage = null;
 
     while (true)
     {
@@ -172,6 +174,50 @@ try
             continue;
         }
 
+        if (text.Equals("/retry", StringComparison.OrdinalIgnoreCase))
+        {
+            if (pendingMessage is null)
+            {
+                Console.WriteLine("There is no pending message.");
+                continue;
+            }
+
+            if (connection.State != HubConnectionState.Connected)
+            {
+                Console.WriteLine("Cannot retry. SignalR is not connected.");
+                continue;
+            }
+
+            try
+            {
+                var pending = pendingMessage.Value;
+
+                var savedMessage = await connection.InvokeAsync<ChatMessageDto>(
+                    "SendMessage",
+                    tournamentId,
+                    pending.ClientMessageId,
+                    pending.Text,
+                    shutdownCts.Token).ConfigureAwait(false);
+
+                messageSynchronizer.HandleReceivedMessage(savedMessage);
+
+                pendingMessage = null;
+
+                Console.WriteLine("Message successfully confirmed.");
+            }
+            catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine($"Message retry failed: {exception.Message}");
+                Console.WriteLine("Pending message is preserved. You can try /retry again.");
+            }
+
+            continue;
+        }
+
         if (string.IsNullOrWhiteSpace(text))
         {
             continue;
@@ -183,9 +229,26 @@ try
             continue;
         }
 
+        if (pendingMessage is not null)
+        {
+            Console.WriteLine("There is an unconfirmed message. Use /retry before sending another one.");
+            continue;
+        }
+
         try
         {
-            await connection.InvokeAsync("SendMessage", tournamentId, text, shutdownCts.Token).ConfigureAwait(false);
+            pendingMessage = (Guid.NewGuid(), text);
+
+            var savedMessage = await connection.InvokeAsync<ChatMessageDto>(
+                "SendMessage",
+                tournamentId,
+                pendingMessage.Value.ClientMessageId,
+                pendingMessage.Value.Text,
+                shutdownCts.Token).ConfigureAwait(false);
+
+            messageSynchronizer.HandleReceivedMessage(savedMessage);
+
+            pendingMessage = null;
         }
         catch (OperationCanceledException) when (shutdownCts.IsCancellationRequested)
         {
@@ -193,7 +256,9 @@ try
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"Message could not be sent: {exception.Message}");
+            Console.WriteLine($"Message could not be confirmed: {exception.Message}");
+            Console.WriteLine("The message may already have been saved on the server.");
+            Console.WriteLine("Use /retry to repeat the operation with the same ClientMessageId.");
         }
     }
 }

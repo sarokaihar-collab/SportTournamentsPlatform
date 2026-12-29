@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SportTournaments.ChatService.Hubs;
 using SportTournaments.ChatService.Services;
+using SportTournaments.ChatService.Services.Models;
 
 namespace SportTournaments.UnitTests.ChatService;
 
@@ -176,6 +177,8 @@ public sealed class TournamentChatAccessRevocationCheckerTests
 
         public Func<Guid, Guid, CancellationToken, Task<bool>> AccessHandler { get; set; } =
             (_, _, _) => Task.FromResult(true);
+
+        public Task<TournamentChatAccessCheckResult> CheckTournamentChatAccessAsync(Guid tournamentId, string issuer, string subject, CancellationToken cancellationToken) => throw new NotImplementedException();
 
         public Task<bool> CheckTournamentUserAccessAsync(
             Guid tournamentId,

@@ -156,6 +156,37 @@ public sealed class TournamentGrpcServiceTests(PostgreSqlFixture postgresFixture
         Assert.Equal(StatusCode.Unauthenticated, exception.StatusCode);
     }
 
+    [Fact]
+    public async Task CheckTournamentChatAccessReturnsUserNotFoundWhenIdentityDoesNotExist()
+    {
+        using var factory = new MainApiGrpcFactory(postgresFixture.ConnectionString);
+
+        using var channel = GrpcChannel.ForAddress(
+            "http://localhost",
+            new GrpcChannelOptions
+            {
+                HttpHandler = factory.Server.CreateHandler()
+            });
+
+        var client = new TournamentService.TournamentServiceClient(channel);
+
+        var response = await client.CheckTournamentChatAccessAsync(
+            new CheckTournamentChatAccessRequest
+            {
+                TournamentId = Guid.NewGuid().ToString("D"),
+                Issuer = "https://localhost:8080/realms/test",
+                Subject = $"unknown-{Guid.NewGuid():N}"
+            },
+            headers: CreateChatServiceMetadata()).ResponseAsync;
+
+        Assert.Equal(
+            CheckTournamentChatAccessStatus.UserNotFound,
+            response.Status);
+
+        Assert.Equal(string.Empty, response.UserId);
+        Assert.Equal(string.Empty, response.DisplayName);
+    }
+
 
     private async Task<SeededTournament> SeedTournamentAsync()
     {

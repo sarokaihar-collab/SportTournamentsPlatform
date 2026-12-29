@@ -27,6 +27,13 @@ service TournamentService {
   ) returns (
     CheckTournamentUserAccessResponse
   );
+
+  // Resolves user identity and checks tournament chat access.
+  rpc CheckTournamentChatAccess (
+    CheckTournamentChatAccessRequest
+   ) returns (
+    CheckTournamentChatAccessResponse
+);
 }
 
 message CheckTournamentExistsRequest {
@@ -55,4 +62,24 @@ message CheckTournamentUserAccessRequest {
 
 message CheckTournamentUserAccessResponse {
   bool allowed = 1;
+}
+
+message CheckTournamentChatAccessRequest {
+  string tournament_id = 1;
+  string issuer = 2;
+  string subject = 3;
+}
+
+message CheckTournamentChatAccessResponse {
+  CheckTournamentChatAccessStatus status = 1;
+  string user_id = 2;
+  string display_name = 3;
+}
+
+enum CheckTournamentChatAccessStatus {
+  CHECK_TOURNAMENT_CHAT_ACCESS_STATUS_UNSPECIFIED = 0;
+  CHECK_TOURNAMENT_CHAT_ACCESS_STATUS_USER_NOT_FOUND = 1;
+  CHECK_TOURNAMENT_CHAT_ACCESS_STATUS_TOURNAMENT_NOT_FOUND = 2;
+  CHECK_TOURNAMENT_CHAT_ACCESS_STATUS_ACCESS_DENIED = 3;
+  CHECK_TOURNAMENT_CHAT_ACCESS_STATUS_ACCESS_GRANTED = 4;
 }

@@ -5,6 +5,7 @@ using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Persistence.Documents;
 using SportTournaments.ChatService.Persistence.Repositories;
 using SportTournaments.ChatService.Services;
+using SportTournaments.ChatService.Services.Models;
 
 namespace SportTournaments.ChatService.Hubs;
 
@@ -19,9 +20,7 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
     {
         ValidateTournamentId(tournamentId);
 
-        var currentUser = await GetCurrentUserAsync().ConfigureAwait(false);
-
-        await EnsureTournamentAccessAsync(tournamentId,currentUser.UserId).ConfigureAwait(false);
+        var currentUser = await GetCurrentUserForTournamentChatAsync(tournamentId).ConfigureAwait(false);
 
         await Groups.AddToGroupAsync(Context.ConnectionId, TournamentChatGroupNames.ForTournament(tournamentId), Context.ConnectionAborted).ConfigureAwait(false);
 
@@ -37,9 +36,14 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         connectionTracker.Remove(Context.ConnectionId, tournamentId);
     }
 
-    public async Task SendMessage(Guid tournamentId, string text)
+    public async Task<ChatMessageDto> SendMessage(Guid tournamentId, Guid clientMessageId, string text)
     {
         ValidateTournamentId(tournamentId);
+
+        if (clientMessageId == Guid.Empty)
+        {
+            throw new HubException("Client message ID cannot be empty.");
+        }
 
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -53,12 +57,11 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
             throw new HubException($"Message cannot exceed {_maxMessageLength} characters.");
         }
 
-        var currentUser = await GetCurrentUserAsync().ConfigureAwait(false);
-
-        await EnsureTournamentAccessAsync(tournamentId, currentUser.UserId).ConfigureAwait(false);
+        var currentUser = await GetCurrentUserForTournamentChatAsync(tournamentId).ConfigureAwait(false);
 
         var message = new ChatMessageDocument
         {
+            ClientMessageId = clientMessageId,
             TournamentId = tournamentId,
             SenderUserId = currentUser.UserId,
             SenderDisplayName = currentUser.DisplayName,
@@ -66,11 +69,22 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
             SentAtUtc = DateTime.UtcNow
         };
 
-        await messageRepository.AddAsync(message, Context.ConnectionAborted).ConfigureAwait(false);
+        ChatMessageDocument savedMessage;
 
-        var messageDto = new ChatMessageDto(message.Id.ToString(), message.TournamentId, message.SenderUserId, message.SenderDisplayName, message.Text, message.SentAtUtc);
+        try
+        {
+            savedMessage = await messageRepository.SaveIdempotentlyAsync(message, Context.ConnectionAborted).ConfigureAwait(false);
+        }
+        catch (ChatMessageIdempotencyConflictException)
+        {
+            throw new HubException("Client message ID has already been used with different content.");
+        }
+
+        var messageDto = new ChatMessageDto(savedMessage.Id.ToString(), savedMessage.TournamentId, savedMessage.SenderUserId, savedMessage.SenderDisplayName, savedMessage.Text, savedMessage.SentAtUtc);
 
         await Clients.Group(TournamentChatGroupNames.ForTournament(tournamentId)).ReceiveMessage(messageDto).ConfigureAwait(false);
+
+        return messageDto;
     }
 
     private async Task EnsureTournamentAccessAsync(Guid tournamentId, Guid userId)
@@ -101,10 +115,12 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         }
     }
 
-    private async Task<ResolvedChatUser> GetCurrentUserAsync()
+    private async Task<ResolvedChatUser> GetCurrentUserForTournamentChatAsync(Guid tournamentId)
     {
         if (Context.Items.TryGetValue(_resolvedChatUserKey, out var cachedUser) && cachedUser is ResolvedChatUser resolvedCachedUser)
         {
+            await EnsureTournamentAccessAsync(tournamentId, resolvedCachedUser.UserId).ConfigureAwait(false);
+
             return resolvedCachedUser;
         }
 
@@ -125,16 +141,36 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
 
         try
         {
-            var user = await tournamentChatAccessService.ResolveUserIdentityAsync(issuer, subject, Context.ConnectionAborted).ConfigureAwait(false);
+            var result = await tournamentChatAccessService.CheckTournamentChatAccessAsync(tournamentId, issuer, subject, Context.ConnectionAborted).ConfigureAwait(false);
 
-            if (user is null)
+            if (result.Status == TournamentChatAccessCheckStatus.UserNotFound)
             {
+                if (result.User is not null)
+                {
+                    throw new InvalidOperationException("Main API returned a user for USER_NOT_FOUND status.");
+                }
+
                 throw new HubException("Your account is not registered in the platform.");
             }
 
-            Context.Items[_resolvedChatUserKey] = user;
+            if (result.User is null)
+            {
+                throw new InvalidOperationException("Main API did not return a user for a resolved identity.");
+            }
 
-            return user;
+            // Cache identity, not access rights.
+            Context.Items[_resolvedChatUserKey] = result.User;
+
+            switch (result.Status)
+            {
+                case TournamentChatAccessCheckStatus.TournamentNotFound: throw new HubException("Tournament was not found.");
+
+                case TournamentChatAccessCheckStatus.AccessDenied: throw new HubException("You do not have access to this tournament chat.");
+
+                case TournamentChatAccessCheckStatus.AccessGranted: return result.User;
+
+                default: throw new InvalidOperationException($"Unexpected tournament chat access status: {result.Status}.");
+            }
         }
         catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
         {
@@ -142,7 +178,7 @@ public sealed class ChatHub(IChatMessageWriter messageRepository, ITournamentCha
         }
         catch (TournamentChatAccessException)
         {
-            throw new HubException("User identity verification is temporarily unavailable. Please try again.");
+            throw new HubException("Tournament access verification is temporarily unavailable. Please try again.");
         }
     }
 

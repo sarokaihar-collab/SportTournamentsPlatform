@@ -5,6 +5,7 @@ using SportTournaments.ChatService.Contracts;
 using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Persistence.Repositories;
 using SportTournaments.ChatService.Services;
+using SportTournaments.ChatService.Services.Models;
 
 namespace SportTournaments.ChatService.Controllers;
 
@@ -153,16 +154,17 @@ public sealed class ChatMessagesController(IChatMessageReader messageRepository,
 
         try
         {
-            var currentUser = await tournamentChatAccessService.ResolveUserIdentityAsync(issuer, subject, cancellationToken).ConfigureAwait(false);
+            var result = await tournamentChatAccessService.CheckTournamentChatAccessAsync(tournamentId, issuer, subject, cancellationToken).ConfigureAwait(false);
 
-            if (currentUser is null)
+            return result.Status switch
             {
-                return Forbid();
-            }
+                TournamentChatAccessCheckStatus.AccessGranted => null,
+                TournamentChatAccessCheckStatus.UserNotFound or
+                TournamentChatAccessCheckStatus.TournamentNotFound or
+                TournamentChatAccessCheckStatus.AccessDenied => Forbid(),
 
-            var allowed = await tournamentChatAccessService.CheckTournamentUserAccessAsync(tournamentId, currentUser.UserId, cancellationToken).ConfigureAwait(false);
-
-            return allowed ? null : Forbid();
+                _ => throw new InvalidOperationException($"Unexpected tournament chat access status: {result.Status}.")
+            };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

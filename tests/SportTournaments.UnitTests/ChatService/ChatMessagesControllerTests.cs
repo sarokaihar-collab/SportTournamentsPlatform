@@ -9,6 +9,7 @@ using SportTournaments.ChatService.Exceptions;
 using SportTournaments.ChatService.Persistence.Documents;
 using SportTournaments.ChatService.Persistence.Repositories;
 using SportTournaments.ChatService.Services;
+using SportTournaments.ChatService.Services.Models;
 
 namespace SportTournaments.UnitTests.ChatService;
 
@@ -34,8 +35,7 @@ public sealed class ChatMessagesControllerTests
         var result = await fixture.Controller.GetPage(_tournamentId);
 
         Assert.IsType<UnauthorizedResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -52,8 +52,7 @@ public sealed class ChatMessagesControllerTests
         var result = await fixture.Controller.GetPage(_tournamentId);
 
         Assert.IsType<ForbidResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -61,12 +60,37 @@ public sealed class ChatMessagesControllerTests
     public async Task GetPageReturnsForbidWhenLocalUserIsNotFound()
     {
         var fixture = CreateFixture(
-            identityHandler: (_, _, _) => Task.FromResult<ResolvedChatUser?>(null));
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromResult(new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.UserNotFound,
+                    null)));
 
         var result = await fixture.Controller.GetPage(_tournamentId);
 
         Assert.IsType<ForbidResult>(result.Result);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_issuer, fixture.Access.LastIssuer);
+        Assert.Equal(_subject, fixture.Access.LastSubject);
+        Assert.Equal(0, fixture.Reader.GetPageCallCount);
+    }
+
+    [Fact]
+    public async Task GetPageReturnsForbidWhenTournamentDoesNotExist()
+    {
+        var fixture = CreateFixture(
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromResult(new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.TournamentNotFound,
+                    _resolvedUser)));
+
+        var result = await fixture.Controller.GetPage(_tournamentId);
+
+        Assert.IsType<ForbidResult>(result.Result);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
         Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
@@ -75,47 +99,38 @@ public sealed class ChatMessagesControllerTests
     public async Task GetPageReturnsForbidWhenUserHasNoTournamentAccess()
     {
         var fixture = CreateFixture(
-            accessHandler: (_, _, _) => Task.FromResult(false));
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromResult(new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.AccessDenied,
+                    _resolvedUser)));
 
         var result = await fixture.Controller.GetPage(_tournamentId);
 
         Assert.IsType<ForbidResult>(result.Result);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_issuer, fixture.Access.LastIssuer);
+        Assert.Equal(_subject, fixture.Access.LastSubject);
         Assert.Equal(_resolvedUser.UserId, fixture.Access.LastUserId);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
     [Fact]
-    public async Task GetPageReturnsServiceUnavailableWhenMainApiIsUnavailable()
+    public async Task GetPageReturnsServiceUnavailableWhenChatAccessVerificationFails()
     {
-        var exception = CreateAccessException();
         var fixture = CreateFixture(
-            identityHandler: (_, _, _) =>
-                Task.FromException<ResolvedChatUser?>(exception));
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromException<TournamentChatAccessCheckResult>(CreateAccessException()));
 
         var result = await fixture.Controller.GetPage(_tournamentId);
 
         var objectResult = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
         Assert.Equal(0, fixture.Access.CheckAccessCallCount);
-        Assert.Equal(0, fixture.Reader.GetPageCallCount);
-    }
-
-    [Fact]
-    public async Task GetPageReturnsServiceUnavailableWhenAccessCheckFails()
-    {
-        var fixture = CreateFixture(
-            accessHandler: (_, _, _) =>
-                Task.FromException<bool>(CreateAccessException()));
-
-        var result = await fixture.Controller.GetPage(_tournamentId);
-
-        var objectResult = Assert.IsType<ObjectResult>(result.Result);
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -134,13 +149,19 @@ public sealed class ChatMessagesControllerTests
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var page = Assert.IsType<ChatMessagesPageDto>(okResult.Value);
 
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_issuer, fixture.Access.LastIssuer);
+        Assert.Equal(_subject, fixture.Access.LastSubject);
+        Assert.Equal(_resolvedUser.UserId, fixture.Access.LastUserId);
         Assert.Equal(1, fixture.Reader.GetPageCallCount);
         Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
         Assert.Equal(_tournamentId, fixture.Reader.LastTournamentId);
         Assert.Equal(2, fixture.Reader.LastLimit);
-        Assert.Equal(new[] { "Second message", "Third message" },
+        Assert.Equal(
+            new[] { "Second message", "Third message" },
             page.Items.Select(message => message.Text));
         Assert.NotNull(page.NextCursor);
     }
@@ -159,10 +180,12 @@ public sealed class ChatMessagesControllerTests
             beforeId: beforeId.ToString());
 
         Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal(DateTime.SpecifyKind(beforeSentAtUtc.UtcDateTime, DateTimeKind.Utc),
+        Assert.Equal(
+            DateTime.SpecifyKind(beforeSentAtUtc.UtcDateTime, DateTimeKind.Utc),
             fixture.Reader.LastBeforeSentAtUtc);
         Assert.Equal(beforeId, fixture.Reader.LastBeforeId);
         Assert.Equal(1, fixture.Reader.GetPageCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
     }
 
     [Theory]
@@ -175,7 +198,7 @@ public sealed class ChatMessagesControllerTests
         var result = await fixture.Controller.GetPage(_tournamentId, limit);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -189,7 +212,7 @@ public sealed class ChatMessagesControllerTests
             beforeSentAtUtc: DateTimeOffset.UtcNow);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -204,7 +227,7 @@ public sealed class ChatMessagesControllerTests
             beforeId: "not-an-object-id");
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
@@ -216,7 +239,42 @@ public sealed class ChatMessagesControllerTests
         var result = await fixture.Controller.GetPageAfter(_tournamentId);
 
         Assert.IsType<UnauthorizedResult>(result.Result);
+        AssertAccessWasNotChecked(fixture.Access);
+        Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task GetPageAfterReturnsForbidWhenIdentityClaimsAreMissing(
+        bool includeIssuer,
+        bool includeSubject)
+    {
+        var fixture = CreateFixture(
+            user: CreatePrincipal(includeIssuer, includeSubject));
+
+        var result = await fixture.Controller.GetPageAfter(_tournamentId);
+
+        Assert.IsType<ForbidResult>(result.Result);
+        AssertAccessWasNotChecked(fixture.Access);
+        Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
+    }
+
+    [Fact]
+    public async Task GetPageAfterReturnsForbidWhenLocalUserIsNotFound()
+    {
+        var fixture = CreateFixture(
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromResult(new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.UserNotFound,
+                    null)));
+
+        var result = await fixture.Controller.GetPageAfter(_tournamentId);
+
+        Assert.IsType<ForbidResult>(result.Result);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
         Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
     }
 
@@ -224,27 +282,34 @@ public sealed class ChatMessagesControllerTests
     public async Task GetPageAfterReturnsForbidWhenUserHasNoTournamentAccess()
     {
         var fixture = CreateFixture(
-            accessHandler: (_, _, _) => Task.FromResult(false));
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromResult(new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.AccessDenied,
+                    _resolvedUser)));
 
         var result = await fixture.Controller.GetPageAfter(_tournamentId);
 
         Assert.IsType<ForbidResult>(result.Result);
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
     }
 
     [Fact]
-    public async Task GetPageAfterReturnsServiceUnavailableWhenMainApiIsUnavailable()
+    public async Task GetPageAfterReturnsServiceUnavailableWhenChatAccessVerificationFails()
     {
         var fixture = CreateFixture(
-            accessHandler: (_, _, _) =>
-                Task.FromException<bool>(CreateAccessException()));
+            chatAccessHandler: (_, _, _, _) =>
+                Task.FromException<TournamentChatAccessCheckResult>(CreateAccessException()));
 
         var result = await fixture.Controller.GetPageAfter(_tournamentId);
 
         var objectResult = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, objectResult.StatusCode);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
     }
 
@@ -263,13 +328,19 @@ public sealed class ChatMessagesControllerTests
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var page = Assert.IsType<ChatMessagesPageDto>(okResult.Value);
 
-        Assert.Equal(1, fixture.Access.ResolveUserIdentityCallCount);
-        Assert.Equal(1, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
+        Assert.Equal(_tournamentId, fixture.Access.LastTournamentId);
+        Assert.Equal(_issuer, fixture.Access.LastIssuer);
+        Assert.Equal(_subject, fixture.Access.LastSubject);
+        Assert.Equal(_resolvedUser.UserId, fixture.Access.LastUserId);
         Assert.Equal(1, fixture.Reader.GetPageAfterCallCount);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
         Assert.Equal(_tournamentId, fixture.Reader.LastTournamentId);
         Assert.Equal(2, fixture.Reader.LastLimit);
-        Assert.Equal(new[] { "First message", "Second message" },
+        Assert.Equal(
+            new[] { "First message", "Second message" },
             page.Items.Select(message => message.Text));
         Assert.NotNull(page.NextCursor);
     }
@@ -288,10 +359,12 @@ public sealed class ChatMessagesControllerTests
             afterId: afterId.ToString());
 
         Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal(DateTime.SpecifyKind(afterSentAtUtc.UtcDateTime, DateTimeKind.Utc),
+        Assert.Equal(
+            DateTime.SpecifyKind(afterSentAtUtc.UtcDateTime, DateTimeKind.Utc),
             fixture.Reader.LastAfterSentAtUtc);
         Assert.Equal(afterId, fixture.Reader.LastAfterId);
         Assert.Equal(1, fixture.Reader.GetPageAfterCallCount);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
     }
 
     [Fact]
@@ -305,7 +378,7 @@ public sealed class ChatMessagesControllerTests
             afterId: "invalid");
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        AssertAccessWasNotChecked(fixture.Access);
         Assert.Equal(0, fixture.Reader.GetPageAfterCallCount);
     }
 
@@ -317,30 +390,38 @@ public sealed class ChatMessagesControllerTests
 
         var cancellationToken = cancellationTokenSource.Token;
         var fixture = CreateFixture(
-            identityHandler: (_, _, token) =>
+            chatAccessHandler: (_, _, _, token) =>
             {
                 Assert.Equal(cancellationToken, token);
-                return Task.FromException<ResolvedChatUser?>(
+
+                return Task.FromException<TournamentChatAccessCheckResult>(
                     new OperationCanceledException(token));
             });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => fixture.Controller.GetPage(
                 _tournamentId,
                 cancellationToken: cancellationToken));
 
+        Assert.Equal(cancellationToken, exception.CancellationToken);
+        Assert.Equal(1, fixture.Access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(cancellationToken, fixture.Access.LastCancellationToken);
+        Assert.Equal(0, fixture.Access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, fixture.Access.CheckAccessCallCount);
         Assert.Equal(0, fixture.Reader.GetPageCallCount);
     }
 
     private static ChatMessagesControllerTestFixture CreateFixture(
         Func<Guid, Guid, CancellationToken, Task<bool>>? accessHandler = null,
         Func<string, string, CancellationToken, Task<ResolvedChatUser?>>? identityHandler = null,
-        ClaimsPrincipal? user = null)
+        ClaimsPrincipal? user = null,
+        Func<Guid, string, string, CancellationToken, Task<TournamentChatAccessCheckResult>>? chatAccessHandler = null)
     {
         var reader = new StubChatMessageReader();
         var access = new StubTournamentChatAccessService(
             accessHandler ?? ((_, _, _) => Task.FromResult(true)),
-            identityHandler ?? ((_, _, _) => Task.FromResult<ResolvedChatUser?>(_resolvedUser)));
+            identityHandler ?? ((_, _, _) => Task.FromResult<ResolvedChatUser?>(_resolvedUser)),
+            chatAccessHandler);
 
         var controller = new ChatMessagesController(
             reader,
@@ -401,6 +482,14 @@ public sealed class ChatMessagesControllerTests
             Text = text,
             SentAtUtc = new DateTime(2026, 12, 27, 10, minute, 0, DateTimeKind.Utc)
         };
+    }
+
+    private static void AssertAccessWasNotChecked(StubTournamentChatAccessService access)
+    {
+        Assert.Equal(0, access.CheckTournamentChatAccessCallCount);
+        Assert.Equal(0, access.ResolveUserIdentityCallCount);
+        Assert.Equal(0, access.CheckAccessCallCount);
+        Assert.Equal(0, access.TournamentExistsCallCount);
     }
 
     private sealed record ChatMessagesControllerTestFixture(
@@ -469,7 +558,8 @@ public sealed class ChatMessagesControllerTests
 
     private sealed class StubTournamentChatAccessService(
         Func<Guid, Guid, CancellationToken, Task<bool>> accessHandler,
-        Func<string, string, CancellationToken, Task<ResolvedChatUser?>> identityHandler)
+        Func<string, string, CancellationToken, Task<ResolvedChatUser?>> identityHandler,
+        Func<Guid, string, string, CancellationToken, Task<TournamentChatAccessCheckResult>>? chatAccessHandler = null)
         : ITournamentChatAccessService
     {
         public int TournamentExistsCallCount { get; private set; }
@@ -477,6 +567,8 @@ public sealed class ChatMessagesControllerTests
         public int ResolveUserIdentityCallCount { get; private set; }
 
         public int CheckAccessCallCount { get; private set; }
+
+        public int CheckTournamentChatAccessCallCount { get; private set; }
 
         public Guid LastTournamentId { get; private set; }
 
@@ -486,11 +578,16 @@ public sealed class ChatMessagesControllerTests
 
         public string? LastSubject { get; private set; }
 
+        public CancellationToken LastCancellationToken { get; private set; }
+
         public Task<bool> TournamentExistsAsync(
             Guid tournamentId,
             CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             TournamentExistsCallCount++;
+
             return Task.FromResult(true);
         }
 
@@ -499,9 +596,12 @@ public sealed class ChatMessagesControllerTests
             string subject,
             CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             ResolveUserIdentityCallCount++;
             LastIssuer = issuer;
             LastSubject = subject;
+            LastCancellationToken = cancellationToken;
 
             return identityHandler(issuer, subject, cancellationToken);
         }
@@ -511,12 +611,71 @@ public sealed class ChatMessagesControllerTests
             Guid userId,
             CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             CheckAccessCallCount++;
             LastTournamentId = tournamentId;
             LastUserId = userId;
+            LastCancellationToken = cancellationToken;
 
             return accessHandler(tournamentId, userId, cancellationToken);
         }
+
+        public async Task<TournamentChatAccessCheckResult> CheckTournamentChatAccessAsync(
+            Guid tournamentId,
+            string issuer,
+            string subject,
+            CancellationToken cancellationToken)
+        {
+            CheckTournamentChatAccessCallCount++;
+            LastTournamentId = tournamentId;
+            LastIssuer = issuer;
+            LastSubject = subject;
+            LastCancellationToken = cancellationToken;
+
+            if (chatAccessHandler is not null)
+            {
+                var result = await chatAccessHandler(
+                    tournamentId,
+                    issuer,
+                    subject,
+                    cancellationToken);
+
+                LastUserId = result.User?.UserId ?? Guid.Empty;
+
+                return result;
+            }
+
+            // Emulate the combined Main API operation without incrementing
+            // counters for the legacy interface methods.
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var user = await identityHandler(
+                issuer,
+                subject,
+                cancellationToken);
+
+            if (user is null)
+            {
+                LastUserId = Guid.Empty;
+
+                return new TournamentChatAccessCheckResult(
+                    TournamentChatAccessCheckStatus.UserNotFound,
+                    null);
+            }
+
+            LastUserId = user.UserId;
+
+            var allowed = await accessHandler(
+                tournamentId,
+                user.UserId,
+                cancellationToken);
+
+            return new TournamentChatAccessCheckResult(
+                allowed
+                    ? TournamentChatAccessCheckStatus.AccessGranted
+                    : TournamentChatAccessCheckStatus.AccessDenied,
+                user);
+        }
     }
 }
-
